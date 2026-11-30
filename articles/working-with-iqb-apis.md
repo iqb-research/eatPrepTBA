@@ -389,7 +389,7 @@ scheme_string
 
 If the coding scheme should be inspected or processed as an R object,
 the JSON string can be parsed with
-[`jsonlite::parse_json()`](https://jeroen.r-universe.dev/jsonlite/reference/read_json.html):
+[`jsonlite::parse_json()`](https://rdrr.io/pkg/jsonlite/man/read_json.html):
 
 ``` r
 

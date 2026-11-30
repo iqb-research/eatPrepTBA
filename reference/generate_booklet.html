@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">eatPrepTBA</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9049</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9050</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -57,7 +57,9 @@
 <span>  app_version <span class="op">=</span> <span class="st">"16.0.2"</span>,</span>
 <span>  login <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  booklet_config_version <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"18.1"</span>, <span class="st">"18.0"</span>, <span class="st">"legacy-16"</span><span class="op">)</span>,</span>
-<span>  custom_texts <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  custom_texts <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  calculator <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  journal_lines <span class="op">=</span> <span class="fl">0L</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -108,6 +110,16 @@ the raw-GitHub schema URL for <code>app_version</code>.</p></dd>
 <dd><p>Optional named list of Testcenter custom text keys and
 replacement strings. These are emitted as booklet-level <code>CustomText</code> nodes
 directly after <code>Metadata</code>.</p></dd>
+
+
+<dt id="arg-calculator">calculator<a class="anchor" aria-label="anchor" href="#arg-calculator"></a></dt>
+<dd><p>Logical. Whether to include a calculator in this booklet.
+Defaults to <code>FALSE</code>. Requires <code>booklet_config_version = "18.1"</code> when enabled.</p></dd>
+
+
+<dt id="arg-journal-lines">journal_lines<a class="anchor" aria-label="anchor" href="#arg-journal-lines"></a></dt>
+<dd><p>Non-negative whole number of journal lines displayed in the
+calculator widget. Missing values are not allowed. Defaults to <code>0</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
