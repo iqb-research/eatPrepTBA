@@ -102,18 +102,18 @@ setMethod("get_coding_report",
 
             run_req <- function(ws_id) {
               req <- function() {
-                base_req(method = "GET",
-                         endpoint = c(
-                           "workspaces",
-                           ws_id,
-                           "units",
-                           "scheme"
-                         )) %>%
+                rows <- base_req(method = "GET", endpoint = c("workspaces", ws_id, "units", "scheme")) %>%
                   httr2::req_perform() %>%
-                  httr2::resp_body_json() %>%
-                  purrr::list_transpose(default = list(validation = NA_character_,
-                                                       codingType = NA_character_)) %>%
-                  tibble::as_tibble()
+                  httr2::resp_body_json()
+
+                tibble::tibble(
+                  unit = purrr::map_chr(rows, "unit", .default = NA_character_),
+                  variable = purrr::map_chr(rows, "variable", .default = NA_character_),
+                  item = purrr::map_chr(rows, "item", .default = NA_character_),
+                  validation = purrr::map_chr(rows, "validation", .default = NA_character_),
+                  codingType = purrr::map_chr(rows, "codingType", .default = NA_character_),
+                  validationProblems = purrr::map(rows, "validationProblems")
+                )
               }
 
               return(req)
@@ -128,10 +128,6 @@ setMethod("get_coding_report",
                                   default = tibble::tibble())
                        }) %>%
               dplyr::bind_rows()
-
-            if (!tibble::has_name(coding_reports, "validationProblems")) {
-              coding_reports$validationProblems <- vector("list", nrow(coding_reports))
-            }
 
             coding_reports %>%
               dplyr::mutate(

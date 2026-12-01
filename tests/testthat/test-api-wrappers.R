@@ -620,6 +620,34 @@ test_that("get_coding_report preserves filter values and metadata across Studio 
                    tibble::tibble(type = "INVALID_RULE", breaking = TRUE, code = "1"))
 })
 
+test_that("get_coding_report handles empty reports alone and alongside populated workspaces", {
+  report <- list(list(unit = "<a href=#/a/2/20>U2: Unit 2</a>", variable = "V2",
+                      item = "I2", validation = "WARNING", codingType = "MANUAL",
+                      validationProblems = list(list(type = "INVALID_RULE",
+                                                     breaking = FALSE, code = "2"))))
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) {
+      body <- if (req$endpoint[[2]] == "1") "[]" else jsonlite::toJSON(report, auto_unbox = TRUE)
+      httr2::response(status_code = 200L, headers = list(`content-type` = "application/json"),
+                      body = charToRaw(body))
+    }, .package = "httr2"
+  )
+  expected <- tibble::tibble(
+    ws_id = "2", unit_id = 20L, unit_key = "U2", unit_label = "Unit 2",
+    variable_id = "V2", item = "I2", validation = "Warnung",
+    validation_problems = list(tibble::tibble(type = "INVALID_RULE", breaking = FALSE, code = "2")),
+    coding_type = "manuell"
+  )
+  workspace <- fake_studio_workspace(fake_studio_login(app_version = "23.0.0"))
+  expect_silent(empty <- get_coding_report(workspace))
+  expect_identical(empty, expected[0, ])
+
+  workspace@ws_id <- c(1, 2)
+  workspace@ws_label <- c("Workspace 1", "Workspace 2")
+  expect_silent(mixed <- get_coding_report(workspace))
+  expect_identical(mixed, expected)
+})
+
 test_that("get_units prepares Studio unit metadata without live API calls", {
   testthat::local_mocked_bindings(
     get_settings = function(workspace, metadata = TRUE) {
