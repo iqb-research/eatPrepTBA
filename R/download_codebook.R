@@ -28,9 +28,10 @@
 #' further exports and retains the original API error.
 #'
 #' Missing-value profiles are configured in Studio. Use the exact profile label
-#' shown in Studio's codebook export dialog. A selected profile is checked via
-#' `admin/settings/missings-profiles` using the workspace's login before export.
-#' Its missing-value codes are included in the downloaded JSON or DOCX file.
+#' shown in Studio's codebook export dialog. A selected profile is checked
+#' before export using the workspace's login. Studio Lite 23 and later use
+#' `settings/missings-profiles`. Earlier versions use `admin/settings/missings-profiles`.
+#' The downloaded JSON or DOCX file includes the selected profile's missing-value codes.
 #' With `missings_profile = NULL`, no profile lookup is performed.
 #'
 #' @return NULL
@@ -67,7 +68,7 @@ setGeneric("download_codebook", function(workspace,
   standardGeneric("download_codebook")
 })
 
-#' @describeIn download_codebook Upload a file in a defined workspace
+#' @describeIn download_codebook Download codebooks for the selected Studio workspaces.
 setMethod("download_codebook",
           signature = signature(workspace = "WorkspaceStudio"),
           function(workspace,
@@ -201,10 +202,13 @@ setMethod("download_codebook",
 
 # Validate against the same profile registry used by Studio's export dialog.
 check_studio_missings_profile <- function(login, label) {
-  profiles <- login@base_req(
-    method = "GET",
-    endpoint = c("admin", "settings", "missings-profiles")
-  ) %>%
+  # The new route already applies to the 23.0.0 prerelease.
+  version <- numeric_version(sub("[-+].*$", "", login@app_version), strict = FALSE)
+  endpoint <- c("settings", "missings-profiles")
+  if (!isTRUE(version >= "23.0.0")) {
+    endpoint <- c("admin", endpoint)
+  }
+  profiles <- login@base_req(method = "GET", endpoint = endpoint) %>%
     httr2::req_perform() %>%
     httr2::resp_body_json()
 

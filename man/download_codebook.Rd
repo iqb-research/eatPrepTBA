@@ -81,13 +81,14 @@ units are available, the function raises an error. A failed download stops
 further exports and retains the original API error.
 
 Missing-value profiles are configured in Studio. Use the exact profile label
-shown in Studio's codebook export dialog. A selected profile is checked via
-\code{admin/settings/missings-profiles} using the workspace's login before export.
-Its missing-value codes are included in the downloaded JSON or DOCX file.
+shown in Studio's codebook export dialog. A selected profile is checked
+before export using the workspace's login. Studio Lite 23 and later use
+\code{settings/missings-profiles}. Earlier versions use \code{admin/settings/missings-profiles}.
+The downloaded JSON or DOCX file includes the selected profile's missing-value codes.
 With \code{missings_profile = NULL}, no profile lookup is performed.
 }
 \section{Functions}{
 \itemize{
-\item \code{download_codebook(WorkspaceStudio)}: Upload a file in a defined workspace
+\item \code{download_codebook(WorkspaceStudio)}: Download codebooks for the selected Studio workspaces.
 
 }}

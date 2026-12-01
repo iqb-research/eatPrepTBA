@@ -8,7 +8,7 @@ fake_base_req <- function() {
   }
 }
 
-fake_studio_login <- function(base_req = fake_base_req()) {
+fake_studio_login <- function(base_req = fake_base_req(), app_version = "16.0.2") {
   new(
     "LoginStudio",
     base_url = "https://studio.example/",
@@ -30,7 +30,7 @@ fake_studio_login <- function(base_req = fake_base_req()) {
     user_id = 99,
     user_key = "tester",
     user_label = "Test User",
-    app_version = "16.0.2"
+    app_version = app_version
   )
 }
 
