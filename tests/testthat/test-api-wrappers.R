@@ -570,30 +570,54 @@ test_that("get_system_checks prepares nested system check reports", {
   expect_equal(out$value, "A")
 })
 
-test_that("get_coding_report extracts unit metadata from report links", {
+test_that("get_coding_report preserves filter values and metadata across Studio versions", {
+  validation_labels <- c("OK", "Warnung", "Fehler", "OK",
+                         "Kodierschema mit Schemer Version ab 1.5 erzeugen!",
+                         "Kodierschema kann nicht ausgewertet werden", "FUTURE_STATUS", NA_character_)
+  coding_labels <- c("automatisch", "manuell", "halbautomatisch", "keine Regeln",
+                     "", "", "FUTURE_CODING_TYPE", NA_character_)
+  report <- tibble::tibble(
+    unit = "<a href=#/a/1/10>U1: Unit 1</a>",
+    variable = c("V1", "V2", "V3", "V4", "", "", "V5", "V6"),
+    item = c("I1", "I2", "I3", "I4", "", "", "I5", "I6"),
+    validation = validation_labels,
+    codingType = coding_labels
+  )
+  report$validationProblems <- rep(list(list()), nrow(report))
+  report$validationProblems[[2]] <- list(list(type = "INVALID_RULE", breaking = FALSE, code = "2"))
+  report$validationProblems[[3]] <- list(list(type = "INVALID_RULE", breaking = TRUE, code = "1"))
   testthat::local_mocked_bindings(
-    run_safe = function(req, error_message = NULL, default = NULL) {
-      tibble::tibble(
-        unit = "<a href=#/a/1/10>U1: Unit 1</a>",
-        variable = "V1",
-        item = "I1",
-        validation = "ok",
-        validationProblems = list(list(list(type = "INVALID_RULE", breaking = TRUE, code = "1"))),
-        codingType = "auto"
+    req_perform = function(req, ...) {
+      httr2::response(
+        status_code = 200L,
+        headers = list(`content-type` = "application/json"),
+        body = charToRaw(jsonlite::toJSON(report, auto_unbox = TRUE, na = "null"))
       )
-    },
-    .package = "eatPrepTBA"
+    }, .package = "httr2"
   )
 
-  out <- get_coding_report(fake_studio_workspace())
+  legacy <- get_coding_report(fake_studio_workspace(fake_studio_login(app_version = "22.0.0")))
+  report$validation <- c("OK", "WARNING", "ERROR", "OK", "SCHEME_MISSING_OR_TOO_OLD",
+                         "SCHEME_UNREADABLE", "FUTURE_STATUS", NA_character_)
+  report$codingType <- c("AUTOMATIC", "MANUAL", "SEMI_AUTOMATIC", "NO_RULES",
+                         "", "", "FUTURE_CODING_TYPE", NA_character_)
+  current <- get_coding_report(fake_studio_workspace(fake_studio_login(app_version = "23.0.0")))
 
-  expect_equal(out$ws_id, "1")
-  expect_equal(out$unit_id, 10L)
-  expect_equal(out$unit_key, "U1")
-  expect_equal(out$coding_type, "auto")
-  expect_equal(out$validation_problems[[1]]$type, "INVALID_RULE")
-  expect_true(out$validation_problems[[1]]$breaking)
-  expect_equal(out$validation_problems[[1]]$code, "1")
+  expect_identical(current, legacy)
+  expect_identical(current$validation, validation_labels)
+  expect_identical(current$coding_type, coding_labels)
+  filter_manual_warnings <- function(data) {
+    dplyr::filter(data, validation == "Warnung", coding_type == "manuell")
+  }
+  manual_warnings <- filter_manual_warnings(current)
+  expect_identical(manual_warnings, filter_manual_warnings(legacy))
+  expect_identical(manual_warnings$variable_id, "V2")
+  expect_identical(manual_warnings$ws_id, "1")
+  expect_identical(manual_warnings$unit_id, 10L)
+  expect_identical(manual_warnings$unit_key, "U1")
+  expect_identical(manual_warnings$unit_label, "Unit 1")
+  expect_identical(current$validation_problems[[3]],
+                   tibble::tibble(type = "INVALID_RULE", breaking = TRUE, code = "1"))
 })
 
 test_that("get_units prepares Studio unit metadata without live API calls", {

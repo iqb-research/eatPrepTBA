@@ -43,19 +43,26 @@ test_that("codebook downloads validate profile labels and preserve their case", 
 
 test_that("default downloads do not query or select a missing-value profile", {
   state <- mock_codebook_download()
-  download_codebook(fake_studio_workspace(), tempdir(), format = "json")
+  for (version in c("22.0.0", "23.0.0")) {
+    workspace <- fake_studio_workspace(fake_studio_login(app_version = version))
+    state$requests <- list()
+    download_codebook(workspace, tempdir(), format = "json")
 
-  expect_length(state$requests, 1)
-  expect_equal(tail(state$requests[[1]]$endpoint, 1), "coding-book")
-  expect_false("missingsProfile" %in% names(state$requests[[1]]$query))
+    expect_length(state$requests, 1)
+    expect_equal(tail(state$requests[[1]]$endpoint, 1), "coding-book")
+    expect_false("missingsProfile" %in% names(state$requests[[1]]$query))
+  }
 })
 
 test_that("unknown profiles fail before exporting rather than silently omitting codes", {
   state <- mock_codebook_download()
-  expect_error(download_codebook(fake_studio_workspace(), tempdir(),
-                                missings_profile = "iqb-standard"),
-               "Unknown Studio missing-value profile.*iqb-standard")
-  expect_length(state$requests, 1)
+  for (version in c("22.0.0", "23.0.0")) {
+    workspace <- fake_studio_workspace(fake_studio_login(app_version = version))
+    state$requests <- list()
+    expect_error(download_codebook(workspace, tempdir(), missings_profile = "iqb-standard"),
+                 "Unknown Studio missing-value profile.*iqb-standard")
+    expect_length(state$requests, 1)
+  }
 })
 
 test_that("an empty profile registry and invalid arguments have explicit errors", {
@@ -174,12 +181,13 @@ test_that("each preparation uses its own directory and cleans up even on failure
   expect_false(any(dir.exists(paths)))
 })
 
-test_that("the full preparation path sends an encoded profile label and consumes Studio JSON", {
+test_that("prepare_codebook uses the profile registry for the logged-in Studio version", {
   label <- "IQB-Standard & Project A"
-  requests <- list()
-  login <- fake_studio_login(eatPrepTBA:::generate_base_req(
-    "studio", "https://studio.example/", "Bearer test-token", "20.0.1"
-  ))
+  base_url <- "https://studio.example/"
+  profile_paths <- c("22.0.0" = "api/admin/settings/missings-profiles",
+                     "23.0.0-beta.1" = "api/settings/missings-profiles",
+                     "23.0.0" = "api/settings/missings-profiles",
+                     "24.1.0" = "api/settings/missings-profiles")
   testthat::local_mocked_bindings(
     list_units = function(workspace) {
       list(list(ws_id = 1, ws_label = "Workspace 1",
@@ -200,11 +208,18 @@ test_that("the full preparation path sends an encoded profile label and consumes
       invisible(NULL)
     }, .package = "httr2"
   )
-  out <- prepare_codebook(fake_studio_workspace(login), missings_profile = label)
-  expect_length(requests, 2)
-  expect_match(requests[[1]]$url, "/api/admin/settings/missings-profiles", fixed = TRUE)
-  expect_match(requests[[2]]$url, "%26", fixed = TRUE)
-  expect_match(curl::curl_unescape(requests[[2]]$url), paste0("missingsProfile=", label),
-               fixed = TRUE)
-  expect_equal(out$code_id, c("1", "-97"))
+  for (version in names(profile_paths)) {
+    requests <- list()
+    base_req <- eatPrepTBA:::generate_base_req("studio", base_url, "Bearer test-token", version)
+    login <- fake_studio_login(base_req, app_version = version)
+    out <- prepare_codebook(fake_studio_workspace(login), missings_profile = label)
+
+    expect_length(requests, 2)
+    expect_equal(requests[[1]]$url, paste0(base_url, profile_paths[[version]]))
+    expect_equal(requests[[1]]$headers[["app-version"]], version)
+    expect_match(requests[[2]]$url, "%26", fixed = TRUE)
+    expect_match(curl::curl_unescape(requests[[2]]$url), paste0("missingsProfile=", label),
+                 fixed = TRUE)
+    expect_equal(out$code_id, c("1", "-97"))
+  }
 })

@@ -1,3 +1,10 @@
+# eatPrepTBA 0.9.8.9051 [2026-12-01]
+
+## bug fixes
+
+* `download_codebook()` and `prepare_codebook()` now look up a selected missing-value profile at the endpoint for the logged-in Studio version, including Studio Lite 23 (#110).
+* `get_coding_report()` translates known Studio Lite 23 codes in `validation` and `coding_type` to their existing German labels. Filters such as `validation == "Warnung"` work across Studio versions. Future, unrecognized codes appear as supplied by Studio (#110).
+
 # eatPrepTBA 0.9.8.9050 [2026-11-24]
 ## new features
 

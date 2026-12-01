@@ -9,7 +9,10 @@
 #' `validation_problems` list-column with one tibble per variable and the columns
 #' `type`, `breaking`, and `code`.
 #'
-#' @return A tibble.
+#' @return A tibble. The `validation` and `coding_type` columns use the labels
+#'   from Studio Lite 22 across versions. For example, Studio 23 codes
+#'   `WARNING` and `MANUAL` appear as `"Warnung"` and `"manuell"`. Unknown
+#'   codes are returned as supplied by Studio.
 #' @export
 #'
 #' @aliases
@@ -73,6 +76,13 @@ read_validation_problems <- function(problems) {
     dplyr::filter(!is.na(.data$type) | !is.na(.data$breaking) | !is.na(.data$code))
 }
 
+coding_report_labels <- function(values, labels) {
+  index <- match(values, names(labels))
+  known <- !is.na(index)
+  values[known] <- labels[index[known]]
+  values
+}
+
 #' @describeIn get_coding_report Get the coding report for a Studio workspace.
 setMethod("get_coding_report",
           signature = signature(workspace = "WorkspaceStudio"),
@@ -101,7 +111,8 @@ setMethod("get_coding_report",
                          )) %>%
                   httr2::req_perform() %>%
                   httr2::resp_body_json() %>%
-                  purrr::list_transpose() %>%
+                  purrr::list_transpose(default = list(validation = NA_character_,
+                                                       codingType = NA_character_)) %>%
                   tibble::as_tibble()
               }
 
@@ -124,6 +135,18 @@ setMethod("get_coding_report",
 
             coding_reports %>%
               dplyr::mutate(
+                validation = coding_report_labels(.data$validation, c(
+                  WARNING = "Warnung",
+                  ERROR = "Fehler",
+                  SCHEME_MISSING_OR_TOO_OLD = "Kodierschema mit Schemer Version ab 1.5 erzeugen!",
+                  SCHEME_UNREADABLE = "Kodierschema kann nicht ausgewertet werden"
+                )),
+                codingType = coding_report_labels(.data$codingType, c(
+                  AUTOMATIC = "automatisch",
+                  MANUAL = "manuell",
+                  SEMI_AUTOMATIC = "halbautomatisch",
+                  NO_RULES = "keine Regeln"
+                )),
                 validation_problems = purrr::map(.data$validationProblems, read_validation_problems)
               ) %>%
               tidyr::extract(

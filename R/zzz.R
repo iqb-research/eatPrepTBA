@@ -196,6 +196,7 @@ utils::globalVariables(c(
   "unit_variables",
   "unitname",
   "validation",
+  "validation_problems",
   "value",
   "value.id",
   "valueAsText.value",

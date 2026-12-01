@@ -10,10 +10,13 @@ get_coding_report(workspace)
 \S4method{get_coding_report}{WorkspaceStudio}(workspace)
 }
 \arguments{
-\item{workspace}{\link[=WorkspaceStudio-class]{WorkspaceStudio}. Workspace information necessary to retrieve the coding report.}
+\item{workspace}{\linkS4class{WorkspaceStudio}. Workspace information necessary to retrieve the coding report.}
 }
 \value{
-A tibble.
+A tibble. The \code{validation} and \code{coding_type} columns use the labels
+from Studio Lite 22 across versions. For example, Studio 23 codes
+\code{WARNING} and \code{MANUAL} appear as \code{"Warnung"} and \code{"manuell"}. Unknown
+codes are returned as supplied by Studio.
 }
 \description{
 This function returns the coding report of the given IQB Studio workspace.
