@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">eatPrepTBA</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9050</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9051</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,6 +40,16 @@
 
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.9.8.9051" id="eatpreptba-0989051-2026-12-01">eatPrepTBA 0.9.8.9051 [2026-12-01]<a class="anchor" aria-label="anchor" href="#eatpreptba-0989051-2026-12-01"></a></h2>
+<div class="section level3">
+<h3 id="bug-fixes-0-9-8-9051">bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-9-8-9051"></a></h3>
+<ul><li>
+<code><a href="../reference/download_codebook.html">download_codebook()</a></code> and <code><a href="../reference/prepare_codebook.html">prepare_codebook()</a></code> now look up a selected missing-value profile at the endpoint for the logged-in Studio version, including Studio Lite 23 (#110).</li>
+<li>
+<code><a href="../reference/get_coding_report.html">get_coding_report()</a></code> translates known Studio Lite 23 codes in <code>validation</code> and <code>coding_type</code> to their existing German labels. Filters such as <code>validation == "Warnung"</code> work across Studio versions. Future, unrecognized codes appear as supplied by Studio (#110).</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.9.8.9050" id="eatpreptba-0989050-2026-11-24">eatPrepTBA 0.9.8.9050 [2026-11-24]<a class="anchor" aria-label="anchor" href="#eatpreptba-0989050-2026-11-24"></a></h2>
 <div class="section level3">

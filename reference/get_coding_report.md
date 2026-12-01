@@ -24,7 +24,10 @@ get_coding_report(workspace)
 
 ## Value
 
-A tibble.
+A tibble. The `validation` and `coding_type` columns use the labels from
+Studio Lite 22 across versions. For example, Studio 23 codes `WARNING`
+and `MANUAL` appear as `"Warnung"` and `"manuell"`. Unknown codes are
+returned as supplied by Studio.
 
 ## Functions
 

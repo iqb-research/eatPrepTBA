@@ -121,12 +121,13 @@ download stops further exports and retains the original API error.
 
 Missing-value profiles are configured in Studio. Use the exact profile
 label shown in Studio's codebook export dialog. A selected profile is
-checked via `admin/settings/missings-profiles` using the workspace's
-login before export. Its missing-value codes are included in the
-downloaded JSON or DOCX file. With `missings_profile = NULL`, no profile
-lookup is performed.
+checked before export using the workspace's login. Studio Lite 23 and
+later use `settings/missings-profiles`. Earlier versions use
+`admin/settings/missings-profiles`. The downloaded JSON or DOCX file
+includes the selected profile's missing-value codes. With
+`missings_profile = NULL`, no profile lookup is performed.
 
 ## Functions
 
-- `download_codebook(WorkspaceStudio)`: Upload a file in a defined
-  workspace
+- `download_codebook(WorkspaceStudio)`: Download codebooks for the
+  selected Studio workspaces.

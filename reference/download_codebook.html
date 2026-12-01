@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">eatPrepTBA</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9050</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9051</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -153,15 +153,16 @@ profile is selected. An unknown label raises an error before downloading.</p></d
 units are available, the function raises an error. A failed download stops
 further exports and retains the original API error.</p>
 <p>Missing-value profiles are configured in Studio. Use the exact profile label
-shown in Studio's codebook export dialog. A selected profile is checked via
-<code>admin/settings/missings-profiles</code> using the workspace's login before export.
-Its missing-value codes are included in the downloaded JSON or DOCX file.
+shown in Studio's codebook export dialog. A selected profile is checked
+before export using the workspace's login. Studio Lite 23 and later use
+<code>settings/missings-profiles</code>. Earlier versions use <code>admin/settings/missings-profiles</code>.
+The downloaded JSON or DOCX file includes the selected profile's missing-value codes.
 With <code>missings_profile = NULL</code>, no profile lookup is performed.</p>
     </div>
     <div class="section level2">
     <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a></h2>
 
-<ul><li><p><code>download_codebook(WorkspaceStudio)</code>: Upload a file in a defined workspace</p></li>
+<ul><li><p><code>download_codebook(WorkspaceStudio)</code>: Download codebooks for the selected Studio workspaces.</p></li>
 </ul></div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

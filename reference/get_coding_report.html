@@ -15,7 +15,7 @@ type, breaking, and code."><meta property="og:image" content="https://iqb-resear
 
     <a class="navbar-brand me-2" href="../index.html">eatPrepTBA</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9050</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9051</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -75,7 +75,10 @@ the aggregate <code>validation</code> status. These details are returned as a
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A tibble.</p>
+    <p>A tibble. The <code>validation</code> and <code>coding_type</code> columns use the labels
+from Studio Lite 22 across versions. For example, Studio 23 codes
+<code>WARNING</code> and <code>MANUAL</code> appear as <code>"Warnung"</code> and <code>"manuell"</code>. Unknown
+codes are returned as supplied by Studio.</p>
     </div>
     <div class="section level2">
     <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a></h2>
