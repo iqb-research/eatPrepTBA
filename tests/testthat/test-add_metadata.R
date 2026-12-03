@@ -296,6 +296,26 @@ test_that("read_items_profiles preserves numbered display texts alongside vocabu
   expect_equal(profiles$value_text, display_texts)
 })
 
+test_that("read_entry_values falls back for blank legacy vocabulary texts", {
+  entry <- list(
+    value = list(
+      list(id = "a"),
+      list(id = "b", label = list(list(lang = "de", value = "Standard B"))),
+      list(id = "c", annotation = list(list(lang = "de", value = "Standard C")))
+    ),
+    valueAsText = list(
+      list(lang = "de", value = "3.1.1 Standard A"),
+      list(lang = "de", value = " "),
+      list(lang = "de", value = "")
+    )
+  )
+
+  values <- eatPrepTBA:::read_entry_values(entry)
+
+  expect_equal(values$value_id, c("a", "b", "c"))
+  expect_equal(values$value_text, c("3.1.1 Standard A", "Standard B", "Standard C"))
+})
+
 test_that("read_items_profiles uses vocabulary-specific texts for multiple choices", {
   entry <- list(
     id = "secondary_standards",

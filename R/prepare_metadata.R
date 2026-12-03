@@ -147,6 +147,7 @@ read_entry_values <- function(entry) {
 
   if (is_vocabulary_entries(value)) {
     vocabulary_texts <- read_legacy_vocabulary_texts(legacy_texts, length(value))
+    vocabulary_texts[trimws(vocabulary_texts) %in% ""] <- NA_character_
 
     return(purrr::map2_dfr(value, vocabulary_texts, function(x, legacy_text) {
       tibble::tibble(
