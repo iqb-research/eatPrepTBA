@@ -118,9 +118,50 @@ is_vocabulary_entries <- function(value) {
     all(purrr::map_lgl(value, function(x) is.list(x) && "id" %in% names(x)))
 }
 
+read_legacy_vocabulary_texts <- function(texts, value_count) {
+  if (value_count == 1L) {
+    return(read_text_value(texts))
+  }
+
+  if (!is_language_coded_texts(texts)) {
+    return(rep(NA_character_, value_count))
+  }
+
+  languages <- purrr::map_chr(texts, function(text) read_scalar_character(text$lang))
+  texts_by_language <- split(
+    purrr::map_chr(texts, read_text_value),
+    factor(languages, levels = unique(languages))
+  )
+  # A legacy text can be assigned by position only with one text per ID.
+  complete <- texts_by_language[lengths(texts_by_language) == value_count]
+  if (length(complete) == 0L) {
+    return(rep(NA_character_, value_count))
+  }
+
+  purrr::pluck(complete, "de", .default = complete[[1]])
+}
+
 read_entry_values <- function(entry) {
   value <- purrr::pluck(entry, "value", .default = NULL)
-  value_as_text <- read_text_value(purrr::pluck(entry, "valueAsText", .default = NULL))
+  legacy_texts <- purrr::pluck(entry, "valueAsText", .default = NULL)
+
+  if (is_vocabulary_entries(value)) {
+    vocabulary_texts <- read_legacy_vocabulary_texts(legacy_texts, length(value))
+    vocabulary_texts[trimws(vocabulary_texts) %in% ""] <- NA_character_
+
+    return(purrr::map2_dfr(value, vocabulary_texts, function(x, legacy_text) {
+      tibble::tibble(
+        value_id = read_scalar_character(purrr::pluck(x, "id", .default = NA_character_)),
+        value_text = coalesce_character(
+          legacy_text,
+          read_text_value(purrr::pluck(x, "annotation", .default = NULL)),
+          read_text_value(purrr::pluck(x, "label", .default = NULL))
+        )
+      )
+    }))
+  }
+
+  value_as_text <- read_text_value(legacy_texts)
 
   if (is.null(value) || length(value) == 0) {
     return(tibble::tibble(
@@ -138,19 +179,6 @@ read_entry_values <- function(entry) {
         read_scalar_character(purrr::pluck(value, "raw", .default = NA_character_))
       )
     ))
-  }
-
-  if (is_vocabulary_entries(value)) {
-    return(purrr::map_dfr(value, function(x) {
-      tibble::tibble(
-        value_id = read_scalar_character(purrr::pluck(x, "id", .default = NA_character_)),
-        value_text = coalesce_character(
-          value_as_text,
-          read_text_value(purrr::pluck(x, "annotation", .default = NULL)),
-          read_text_value(purrr::pluck(x, "label", .default = NULL))
-        )
-      )
-    }))
   }
 
   if (is_language_coded_texts(value)) {

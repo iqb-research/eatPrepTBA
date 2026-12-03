@@ -244,6 +244,100 @@ test_that("read_items_profiles supports metadata-values 3 vocabulary entries", {
   expect_equal(profiles$value_text, "Primarstufe")
 })
 
+test_that("read_items_profiles keeps legacy vocabulary texts aligned with their IDs", {
+  ids <- paste0("https://example.test/standards/", 1:3)
+  texts <- paste("Standard", 1:3)
+  items <- lapply(2:3, function(n) {
+    selected <- seq_len(n)
+    list(profiles = list(list(
+      profileId = "item-profile",
+      isCurrent = TRUE,
+      entries = list(list(
+        id = "secondary_standards",
+        value = lapply(ids[selected], function(id) list(id = id)),
+        valueAsText = c(
+          lapply(texts[selected], function(text) list(lang = "en", value = paste("EN", text))),
+          lapply(texts[selected], function(text) list(lang = "de", value = text))
+        )
+      ))
+    )))
+  })
+
+  profiles <- eatPrepTBA:::read_items_profiles(list(items = items))
+
+  expect_equal(profiles$item_no, c(1L, 1L, 2L, 2L, 2L))
+  expect_equal(profiles$value_id, c(ids[1:2], ids))
+  expect_equal(profiles$value_text, c(texts[1:2], texts))
+})
+
+test_that("read_items_profiles preserves numbered display texts alongside vocabulary labels", {
+  ids <- paste0("https://example.test/standards/", 1:3)
+  labels <- paste("Standard", 1:3)
+  display_texts <- paste(c("3.1.1", "1.1.1.2", "3.4.2"), labels)
+  standard_entry <- function(id, selected) {
+    list(
+      id = id,
+      value = lapply(selected, function(i) {
+        list(id = ids[[i]], label = list(list(lang = "de", value = labels[[i]])))
+      }),
+      valueAsText = lapply(display_texts[selected], function(text) list(lang = "de", value = text))
+    )
+  }
+  unit_metadata <- list(items = list(list(metadata = list(list(
+    profileId = "item-profile",
+    order = 0L,
+    entries = list(standard_entry("primary_standard", 1L), standard_entry("secondary_standards", 2:3))
+  )))))
+
+  profiles <- eatPrepTBA:::read_items_profiles(unit_metadata)
+
+  expect_equal(profiles$profile_name, c("primary_standard", rep("secondary_standards", 2)))
+  expect_equal(profiles$value_id, ids)
+  expect_equal(profiles$value_text, display_texts)
+})
+
+test_that("read_entry_values falls back for blank legacy vocabulary texts", {
+  entry <- list(
+    value = list(
+      list(id = "a"),
+      list(id = "b", label = list(list(lang = "de", value = "Standard B"))),
+      list(id = "c", annotation = list(list(lang = "de", value = "Standard C")))
+    ),
+    valueAsText = list(
+      list(lang = "de", value = "3.1.1 Standard A"),
+      list(lang = "de", value = " "),
+      list(lang = "de", value = "")
+    )
+  )
+
+  values <- eatPrepTBA:::read_entry_values(entry)
+
+  expect_equal(values$value_id, c("a", "b", "c"))
+  expect_equal(values$value_text, c("3.1.1 Standard A", "Standard B", "Standard C"))
+})
+
+test_that("read_items_profiles uses vocabulary-specific texts for multiple choices", {
+  entry <- list(
+    id = "secondary_standards",
+    value = list(
+      list(id = "https://example.test/standards/1", label = list(list(lang = "de", value = "Standard 1"))),
+      list(id = "https://example.test/standards/2", label = list(list(lang = "de", value = "Standard 2"))),
+      list(id = "https://example.test/standards/3")
+    ),
+    valueAsText = list(list(lang = "de", value = "Standard 1"))
+  )
+  unit_metadata <- list(items = list(list(metadata = list(list(
+    profileId = "item-profile",
+    order = 0L,
+    entries = list(entry)
+  )))))
+
+  profiles <- eatPrepTBA:::read_items_profiles(unit_metadata)
+
+  expect_equal(profiles$value_id, paste0("https://example.test/standards/", 1:3))
+  expect_equal(profiles$value_text, c("Standard 1", "Standard 2", NA_character_))
+})
+
 test_that("read item metadata supports current unit-items fields", {
   unit_metadata <- list(
     items = list(

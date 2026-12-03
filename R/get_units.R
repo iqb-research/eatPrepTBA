@@ -23,6 +23,10 @@
 #' has no page field, so `variable_page` is `NA` for those records. When unit
 #' definitions are retrieved, [add_coding_scheme()] uses the extracted locations
 #' in preference to legacy page fields.
+#' For Studio educational standards, numbers in `unit_profiles` and
+#' `items_profiles` are resolved by ID from the public IQB vocabularies when
+#' available. Each needed vocabulary is fetched once per call. Saved texts are
+#' retained if a number cannot be resolved.
 #' @return A tibble.
 #' @export
 #'
@@ -192,6 +196,7 @@ setMethod("get_units",
                 dplyr::arrange(unit_id)
             }
 
+            units_final <- add_educational_standard_numbers(units_final)
             attr(units_final, "ws_settings") <- ws_settings
             class(units_final) <- c("tba_units", class(units_final))
 
