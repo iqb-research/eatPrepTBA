@@ -3,6 +3,7 @@
 ## bug fixes
 
 * `get_units()` keeps each vocabulary ID paired with its own text in `items_profiles`, including items with multiple secondary educational standards. It preserves numbered display texts from older Studio metadata when the `valueAsText` entries can be matched to the selected IDs. Blank display texts fall back to the text stored with the selected vocabulary entry.
+* `get_units()` resolves numbers for educational standards by ID from the public IQB vocabularies, including Studio metadata without `valueAsText`. `add_metadata()` retains a numbered Studio text when the matching vocabulary label has no number.
 
 # eatPrepTBA 0.9.8.9051 [2026-12-01]
 
