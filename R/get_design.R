@@ -3,7 +3,7 @@
 #' @param workspace [WorkspaceTestcenter-class]. Workspace information necessary to retrieve ressources of testtakers and booklets.
 #' @param units Tibble (optional). Unit data retrieved from [get_units()]. Coding
 #' schemes supply the variables for each unit. Units without a coding scheme
-#' use `unit_variables$variable_id` instead. If these are unavailable, explicit
+#' use `unit_variables$variable_id` instead. If these are unavailable,
 #' variable IDs in a StarS `unit_definition` are used. Retrieve definitions with
 #' `get_units(..., unit_definition = TRUE)`. May also contain `unit_codes`
 #' prepared by [add_coding_scheme()] to save time.
@@ -31,8 +31,11 @@
 #' If no usable metadata IDs remain, StarS definitions supply explicit IDs from
 #' `interactionParameters$variableId`, `variableInfo`, and the selection/outcome
 #' fields of `closingMetaButtons`. Reference IDs and unrelated JSON fields are
-#' not included. Implicit player defaults are not inferred; definitions must
-#' explicitly name the variables needed for the design.
+#' not included. For StarS `BUTTONS` and `IMAGE_ONLY`, the design uses the
+#' player's default ID `BUTTONS` when the interaction has selectable buttons
+#' and its ID is missing or empty. A nonempty ID is used verbatim, including
+#' whitespace. A `repeatButton` takes precedence over the button list and
+#' supplies selectable buttons only when `numberOfOptions` is at least one.
 #' Units without any available variable IDs contribute no variable-level rows.
 #'
 #' The variable list comes from metadata or definitions, not observed responses, so it can

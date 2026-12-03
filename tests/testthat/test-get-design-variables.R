@@ -266,6 +266,60 @@ test_that("StarS definitions contribute explicit declarations without unrelated 
   expect_identical(eatPrepTBA:::prepare_design_variables(units)$variable_id, "interact")
 })
 
+test_that("get_design joins an implicit StarS response and keeps its introduction at unit level", {
+  local_design_testcenter(c("Intro", "Choice"))
+  units <- tibble::tibble(
+    unit_key = c("Intro", "Choice"),
+    unit_definition = c(
+      design_stars_definition(interactionType = "IMAGE_ONLY",
+                              interactionParameters = NULL, variableInfo = NULL),
+      design_stars_definition(
+        interactionParameters = list(options = list(buttons = list(list(text = "Yes")))),
+        variableInfo = NULL
+      )
+    )
+  )
+  ws <- fake_testcenter_workspace()
+  expect_identical(get_design(ws)$unit_key, rep(c("Intro", "Choice"), 2L))
+
+  design <- get_design(ws, units = units)
+  expect_identical(design$unit_key, rep("Choice", 2L))
+  expect_identical(design$unit_testlet_no, rep(2L, 2L))
+  observed <- prepare_coded(tibble::tibble(
+    login_name = "P1", unit_key = "Choice",
+    coded = '[{"id":"BUTTONS","value":"1","status":"VALUE_CHANGED"}]'
+  ))
+  joined <- dplyr::left_join(design, observed, by = c("login_name", "unit_key", "variable_id"))
+  expect_identical(joined$value, c("1", NA_character_))
+})
+
+test_that("the StarS BUTTONS default is specific to selectable button interactions", {
+  response_ids <- function(parameters, type = "BUTTONS", info = NULL) {
+    definition <- design_stars_definition(
+      interactionType = type, interactionParameters = parameters, variableInfo = info)
+    design_variables_stars(definition, "Choice")
+  }
+  buttons <- list(buttons = list(list(text = "Yes")))
+  repeated <- list(repeatButton = list(option = list(icon = "CLAP_HANDS")))
+  for (type in c("BUTTONS", "IMAGE_ONLY")) {
+    expect_identical(response_ids(list(options = buttons), type), "BUTTONS")
+    expect_identical(response_ids(list(options = buttons, variableId = ""), type), "BUTTONS")
+    expect_identical(response_ids(list(options = buttons, variableId = "  "), type), "  ")
+    expect_identical(response_ids(list(options = buttons, variableId = "myChoice"), type), "myChoice")
+    expect_length(response_ids(list(imageSource = "picture"), type), 0L)
+    expect_length(response_ids(list(options = list(buttons = list())), type), 0L)
+
+    expect_length(response_ids(list(options = repeated), type), 0L)
+    # The player uses repeatButton first, even if a buttons list is also present.
+    expect_length(response_ids(list(options = c(repeated, buttons)), type), 0L)
+    expect_length(response_ids(list(options = list(repeatButton = list(numberOfOptions = 0))), type), 0L)
+    populated <- list(options = list(repeatButton = list(numberOfOptions = 2)))
+    expect_identical(response_ids(populated, type), "BUTTONS")
+    expect_identical(response_ids(populated, type, info = list(list(variableId = "BUTTONS"))), "BUTTONS")
+  }
+  expect_length(response_ids(list(options = buttons), "WRITE"), 0L)
+})
+
 test_that("StarS definition fallback preserves metadata, schemes, and cached code precedence", {
   units <- design_stars_unit()
   units$unit_variables <- list(tibble::tibble(variable_id = "METADATA"))

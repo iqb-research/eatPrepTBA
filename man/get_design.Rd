@@ -14,7 +14,7 @@ get_design(workspace, units = NULL, overwrite = FALSE, mode = "run-hot-return")
 
 \item{units}{Tibble (optional). Unit data retrieved from \code{\link[=get_units]{get_units()}}. Coding
 schemes supply the variables for each unit. Units without a coding scheme
-use \code{unit_variables$variable_id} instead. If these are unavailable, explicit
+use \code{unit_variables$variable_id} instead. If these are unavailable,
 variable IDs in a StarS \code{unit_definition} are used. Retrieve definitions with
 \code{get_units(..., unit_definition = TRUE)}. May also contain \code{unit_codes}
 prepared by \code{\link[=add_coding_scheme]{add_coding_scheme()}} to save time.}
@@ -47,8 +47,11 @@ handling. Duplicate IDs are collapsed and missing or blank IDs are ignored.
 If no usable metadata IDs remain, StarS definitions supply explicit IDs from
 \code{interactionParameters$variableId}, \code{variableInfo}, and the selection/outcome
 fields of \code{closingMetaButtons}. Reference IDs and unrelated JSON fields are
-not included. Implicit player defaults are not inferred; definitions must
-explicitly name the variables needed for the design.
+not included. For StarS \code{BUTTONS} and \code{IMAGE_ONLY}, the design uses the
+player's default ID \code{BUTTONS} when the interaction has selectable buttons
+and its ID is missing or empty. A nonempty ID is used verbatim, including
+whitespace. A \code{repeatButton} takes precedence over the button list and
+supplies selectable buttons only when \code{numberOfOptions} is at least one.
 Units without any available variable IDs contribute no variable-level rows.
 
 The variable list comes from metadata or definitions, not observed responses, so it can
