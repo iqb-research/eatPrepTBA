@@ -158,6 +158,19 @@ design <- get_design(testcenter, units = units, mode = "run-hot-return")
 `mode` muss zum Anmeldemodus der Erhebung passen. `units` muss alle relevanten
 Aufgaben enthalten; Antworten und Design müssen dieselbe Erhebung abdecken.
 
+Für den direkten Vergleich mit im Report gespeicherten Kodierungen werden
+zuerst die Antworten entpackt und anschließend dem Design zugeordnet.
+
+```{r join-design-responses, eval=FALSE}
+observed <- prepare_coded(responses)
+design_observed <- join_design_responses(design, observed)
+```
+
+Bei einer eindeutigen Abweichung wie `TH01a` und `TH01A` meldet die Funktion
+die Zuordnung einmal. Die Schreibweisen stehen in `booklet_id` (Design) und
+`booklet_id_report` (Report). Bei Rohantworten kann `prepare_responses()`
+die Daten für denselben Join vorbereiten.
+
 ## 3. Automatisch kodieren und Ergebnis prüfen
 
 [`code_responses()`](../reference/code_responses.html) vergibt anhand des

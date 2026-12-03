@@ -52,6 +52,7 @@ setMethod("get_booklets",
 
             booklets <-
               files %>%
+              purrr::set_names() %>%
               purrr::map(run_req,
                          .progress = list(
                            type ="custom",
@@ -71,7 +72,7 @@ setMethod("get_booklets",
                            format = "Preparing booklet {.booklet-id {cli::pb_extra$files[cli::pb_current+1]}} ({cli::pb_current}/{cli::pb_total}): {cli::pb_bar} {cli::pb_percent} | ETA: {cli::pb_eta}",
                            format_done = "Prepared {cli::pb_total} {.booklet-label booklet} file{?s} in {cli::pb_elapsed}.",
                            clear = FALSE)) %>%
-              dplyr::bind_rows()
+              dplyr::bind_rows(.id = "booklet_file")
 
             # Return
             if (tibble::has_name(booklets, "unit_alias")) {

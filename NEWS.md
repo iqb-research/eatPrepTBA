@@ -1,3 +1,7 @@
+# eatPrepTBA 0.9.8.9052 [2026-12-03]
+
+* `get_design()` and the new `join_design_responses()` resolve unambiguous booklet ID case differences at the join and report the matched spellings. Ambiguous matches raise an error (#112).
+
 # eatPrepTBA 0.9.8.9051 [2026-12-01]
 
 ## bug fixes

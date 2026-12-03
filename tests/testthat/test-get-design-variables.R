@@ -70,6 +70,63 @@ test_that("get_design without units remains a unit-level design", {
   expect_equal(preview$login_name, rep("Preview", 2L))
 })
 
+test_that("get_design resolves booklet definitions and keeps XML assignment IDs and positions", {
+  file_names <- c("intro.xml", "other.xml", "story.xml", "story.xml")
+  testthat::local_mocked_bindings(
+    get_testtakers = function(workspace) read_testtakers(xml2::read_xml(
+      "<Testtakers><Group id='G1'><Login name='P1' mode='run-hot-return'>
+         <Booklet codes='C1'>Intro</Booklet><Booklet codes='C1'>Th01a</Booklet>
+         <Booklet codes='C1'>Unknown</Booklet>
+       </Login><Login name='Preview' mode='run-review'><Booklet>intro</Booklet></Login>
+       </Group></Testtakers>")),
+    get_booklets = function(workspace) tibble::tibble(
+      booklet_id = c("Intro", "INTRO", "TH01A", "TH01A"),
+      unit_key = c("IntroUnit", "OtherIntro", "S1", "Outro"), unit_alias = unit_key,
+      booklet_file = file_names
+    ),
+    .package = "eatPrepTBA"
+  )
+
+  ws <- fake_testcenter_workspace()
+  design <- get_design(ws)
+  expect_identical(design$booklet_id, c("Intro", "Th01a", "Th01a", "Unknown"))
+  expect_identical(design$unit_key, c("IntroUnit", "S1", "Outro", NA_character_))
+  expect_identical(design$booklet_no, c(1L, 2L, 2L, 3L))
+  expanded <- get_design(ws, units = design_unit_without_scheme("S1"))
+  expect_identical(expanded$booklet_id, rep("Th01a", 2))
+  expect_identical(expanded$variable_id, c("SCORE", "UNOBSERVED"))
+  expect_error(get_design(ws, mode = "run-review"), "(?i)ambiguous|multiple|more than one")
+  file_names[4] <- "second-story.xml"
+  expect_error(get_design(ws), "Multiple reference rows.*TH01A")
+})
+
+test_that("booklet fallback rejects different spellings only within the same assignment", {
+  testthat::local_mocked_bindings(
+    get_testtakers = function(workspace) read_testtakers(xml2::read_xml(
+      "<Testtakers><Group id='G1'>
+         <Login name='P1' mode='run-hot-return'>
+           <Booklet codes='C1' state='form:a'>TH01a</Booklet>
+           <Booklet codes='C1' state='form:b'>TH01A</Booklet>
+           <Booklet codes='C2' state='form:a'>TH01A</Booklet>
+           <Booklet codes='C1' state='form:b'>TH01A</Booklet>
+         </Login>
+         <Login name='P2' mode='run-hot-return'><Booklet codes='C1' state='form:a'>TH01A</Booklet></Login>
+         <Login name='Preview' mode='run-review'>
+           <Booklet>TH01a</Booklet><Booklet codes='' state=''>TH01A</Booklet>
+         </Login>
+       </Group></Testtakers>")),
+    get_booklets = function(workspace) tibble::tibble(booklet_id = "TH01A", unit_key = "S1"),
+    .package = "eatPrepTBA"
+  )
+
+  ws <- fake_testcenter_workspace()
+  design <- get_design(ws)
+  expect_identical(design$unit_key, rep("S1", 5))
+  expect_identical(design$booklet_no, c(1L, 2L, 1L, 3L, 1L))
+  expect_identical(design$state, c("form:a", "form:b", "form:a", "form:b", "form:a"))
+  expect_error(get_design(ws, mode = "run-review"), "Different booklet IDs")
+})
+
 test_that("get_design uses declared variables without needing observed responses", {
   local_design_testcenter("S1")
   # Exercise the metadata reader's alias/id normalization as well as the design.

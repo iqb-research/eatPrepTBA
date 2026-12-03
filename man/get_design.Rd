@@ -32,6 +32,9 @@ Returns the assigned booklets and units for testtakers in a Testcenter
 workspace. Supplying \code{units} expands the design to variables and restricts
 it to units with available variables. Supply all units used in the test.
 With \code{units = NULL}, the result remains at unit level, without \code{variable_id}.
+Booklet XML references match exactly or, when unambiguous, across ASCII
+case differences. The design keeps the assigned \code{booklet_id} and \code{booklet_no}.
+If the testtaker XML supplies a \code{state} attribute, the design includes its original value.
 }
 \details{
 Variable selection is performed separately for each unit, supporting mixed

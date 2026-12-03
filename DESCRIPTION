@@ -1,7 +1,7 @@
 Package: eatPrepTBA
 Title: Prepare IQB Technology Based Assessment (TBA)
-Version: 0.9.8.9051
-Date: 2026-12-01
+Version: 0.9.8.9052
+Date: 2026-12-03
 Authors@R: 
     c(person("Philipp", "Franikowski", , "philipp.franikowski@iqb.hu-berlin.de", role = c("aut"),
            comment = c(ORCID = "0000-0002-2109-7388")),
@@ -49,6 +49,7 @@ Imports:
     tidyr,
     utils,
     V8,
+    vctrs,
     xml2,
     checkmate
 Suggests: 

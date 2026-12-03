@@ -16,6 +16,9 @@
 #' workspace. Supplying `units` expands the design to variables and restricts
 #' it to units with available variables. Supply all units used in the test.
 #' With `units = NULL`, the result remains at unit level, without `variable_id`.
+#' Booklet XML references match exactly or, when unambiguous, across ASCII
+#' case differences. The design keeps the assigned `booklet_id` and `booklet_no`.
+#' If the testtaker XML supplies a `state` attribute, the design includes its original value.
 #'
 #' @details
 #' Variable selection is performed separately for each unit, supporting mixed
@@ -71,10 +74,34 @@ setMethod("get_design",
             booklets <- get_booklets(workspace)
 
             cli::cli_h3("Merging {.testtaker-label testtakers} and {.booklet-label booklets}")
+            testtakers <- dplyr::filter(testtakers, login_mode == mode)
+            assigned <- unique(testtakers["booklet_id"])
+            files <- unique(dplyr::select(booklets, booklet_id, dplyr::any_of("booklet_file")))
+            file_ids <- files$booklet_id[match_booklet_rows(assigned, files["booklet_id"])]
+            shared_file_ids <- file_ids[!is.na(file_ids) & duplicated(file_ids)]
+            file_ids <- dplyr::coalesce(file_ids, assigned$booklet_id)
+            testtakers$.booklet_file_id <- file_ids[match(testtakers$booklet_id, assigned$booklet_id)]
+
+            # Inspect individual assignments only if two XML references resolve to the same file.
+            if (length(shared_file_ids)) {
+              assignment_key <- intersect(c("group_id", "login_name", "login_code", "state", ".booklet_file_id"),
+                                          names(testtakers))
+              assignments <- testtakers[testtakers$.booklet_file_id %in% shared_file_ids,
+                                       c(assignment_key, "booklet_id")]
+              for (column in intersect(c("login_code", "state"), assignment_key)) {
+                assignments[[column]] <- dplyr::na_if(assignments[[column]], "")
+              }
+              if ("state" %in% assignment_key) assignments$state <- booklet_assignment_state(assignments$state)
+              assignments <- unique(assignments)
+              collisions <- unique(assignments$.booklet_file_id[duplicated(assignments[assignment_key])])
+              if (length(collisions)) {
+                cli::cli_abort("Different booklet IDs for the same group, login, code and state refer to the booklet XML definition {.val {collisions}}.")
+              }
+            }
+            report_booklet_matches(assigned$booklet_id, file_ids)
             testtakers_booklets <-
               testtakers %>%
-              dplyr::filter(login_mode == mode) %>%
-              dplyr::left_join(booklets, by = dplyr::join_by("booklet_id"), relationship = "many-to-many") %>%
+              dplyr::left_join(booklets, by = c(".booklet_file_id" = "booklet_id"), relationship = "many-to-many") %>%
               dplyr::select(
                 dplyr::any_of(c(
                   "group_id",
@@ -85,6 +112,7 @@ setMethod("get_design",
                   "booklet_id",
                   "booklet_label",
                   "booklet_no",
+                  "state",
                   "testlet_id",
                   "testlet_label",
                   "testlet_no",
@@ -106,10 +134,7 @@ setMethod("get_design",
             cli::cli_h3("Merging set of {.testtaker-label testtakers} and {.booklet-label booklets} with {.unit-label units}")
             testtakers_booklets %>%
               dplyr::semi_join(units_cs_merge, by = "unit_key") %>%
-              dplyr::left_join(units_cs_merge, by = dplyr::join_by("unit_key"), relationship = "many-to-many") %>%
-              dplyr::filter(
-                login_mode == mode
-              )
+              dplyr::left_join(units_cs_merge, by = dplyr::join_by("unit_key"), relationship = "many-to-many")
           })
 
 prepare_design_variables <- function(units, overwrite = FALSE) {
