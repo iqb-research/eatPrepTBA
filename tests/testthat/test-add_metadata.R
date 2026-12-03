@@ -244,6 +244,54 @@ test_that("read_items_profiles supports metadata-values 3 vocabulary entries", {
   expect_equal(profiles$value_text, "Primarstufe")
 })
 
+test_that("read_items_profiles keeps legacy vocabulary texts aligned with their IDs", {
+  ids <- paste0("https://example.test/standards/", 1:3)
+  texts <- paste("Standard", 1:3)
+  items <- lapply(2:3, function(n) {
+    selected <- seq_len(n)
+    list(profiles = list(list(
+      profileId = "item-profile",
+      isCurrent = TRUE,
+      entries = list(list(
+        id = "secondary_standards",
+        value = lapply(ids[selected], function(id) list(id = id)),
+        valueAsText = c(
+          lapply(texts[selected], function(text) list(lang = "en", value = paste("EN", text))),
+          lapply(texts[selected], function(text) list(lang = "de", value = text))
+        )
+      ))
+    )))
+  })
+
+  profiles <- eatPrepTBA:::read_items_profiles(list(items = items))
+
+  expect_equal(profiles$item_no, c(1L, 1L, 2L, 2L, 2L))
+  expect_equal(profiles$value_id, c(ids[1:2], ids))
+  expect_equal(profiles$value_text, c(texts[1:2], texts))
+})
+
+test_that("read_items_profiles uses vocabulary-specific texts for multiple choices", {
+  entry <- list(
+    id = "secondary_standards",
+    value = list(
+      list(id = "https://example.test/standards/1", label = list(list(lang = "de", value = "Standard 1"))),
+      list(id = "https://example.test/standards/2", label = list(list(lang = "de", value = "Standard 2"))),
+      list(id = "https://example.test/standards/3")
+    ),
+    valueAsText = list(list(lang = "de", value = "Standard 1"))
+  )
+  unit_metadata <- list(items = list(list(metadata = list(list(
+    profileId = "item-profile",
+    order = 0L,
+    entries = list(entry)
+  )))))
+
+  profiles <- eatPrepTBA:::read_items_profiles(unit_metadata)
+
+  expect_equal(profiles$value_id, paste0("https://example.test/standards/", 1:3))
+  expect_equal(profiles$value_text, c("Standard 1", "Standard 2", NA_character_))
+})
+
 test_that("read item metadata supports current unit-items fields", {
   unit_metadata <- list(
     items = list(
