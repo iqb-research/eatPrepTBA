@@ -15,7 +15,8 @@
 #' slots and unexpected new slots, but the returned data are not changed by these
 #' diagnostics.
 #'
-#' @return A tibble.
+#' @return A tibble. When an original unit ID is missing, `unit_key_is_alias`
+#'   identifies rows where `unit_key` contains the runtime alias.
 #'
 #' @export
 read_responses <- function(files,
@@ -26,25 +27,6 @@ read_responses <- function(files,
 
   responses_raw <- read_response_files(files)
 
-  # For legacy reasons, this has to be added
-  # TODO: Can this be removed at a later point in time?
-  if (tibble::has_name(responses_raw, "originalUnitId")) {
-    unit_cols <- c(
-      unit_key = "originalUnitId",
-      unit_alias = "unitname"
-    )
-
-    responses_raw <-
-      responses_raw %>%
-      dplyr::mutate(
-        originalUnitId = ifelse(is.na(originalUnitId), unitname, originalUnitId)
-      )
-  } else {
-    unit_cols <- c(
-      unit_key = "unitname"
-    )
-  }
-
   responses_raw <- announce_response_slot_diagnostics(
     responses_raw,
     "Read responses",
@@ -53,6 +35,7 @@ read_responses <- function(files,
   )
 
   responses_raw %>%
+    response_unit_keys() %>%
     dplyr::select(
       dplyr::any_of(c(
         file = "file",
@@ -60,7 +43,7 @@ read_responses <- function(files,
         login_name = "loginname",
         login_code = "code",
         booklet_id = "bookletname",
-        unit_cols,
+        "unit_key", "unit_alias", "unit_key_is_alias",
         responses_nest = "responses",
         laststate_nest = "laststate"
       ))
@@ -69,7 +52,7 @@ read_responses <- function(files,
       dplyr::across(dplyr::any_of(c("file",
                                     "group_id", "login_name",
                                     "login_code", "booklet_id",
-                                    "unit_key", "unit_alias")))
+                                    "unit_key", "unit_alias", "unit_key_is_alias")))
     ) %>%
     dplyr::summarise(
       responses_nest = list(responses_nest),

@@ -1,6 +1,7 @@
 # eatPrepTBA 0.9.8.9053 [2026-12-03]
 
 * `get_design()` and the new `join_design_responses()` resolve unambiguous booklet ID case differences at the join and report the matched spellings. Ambiguous matches raise an error (#112).
+* Use `prepare_coded(responses, unnest_value = FALSE)` to keep multiple values from one stored response together for the design join. Legacy exports use the runtime unit alias when the original ID is missing. For `run-hot-restart`, the design needs the full session codes from the report.
 
 # eatPrepTBA 0.9.8.9052 [2026-12-03]
 

@@ -55,6 +55,25 @@ response_report_entry_to_tibble <- function(x) {
   tibble::as_tibble_row(x)
 }
 
+# Older reports supply only the runtime name, which can be a booklet-specific alias.
+response_unit_keys <- function(data) {
+  original <- data[["originalUnitId"]]
+  alias <- data[["unitname"]]
+  if (is.null(alias)) {
+    data$unit_key <- original
+    return(data)
+  }
+  data$unit_alias <- alias
+  if (is.null(original)) original <- rep(NA_character_, nrow(data))
+  missing <- is.na(original) | original == ""
+  if (any(missing)) {
+    data$unit_key_is_alias <- missing
+    original[missing] <- alias[missing]
+  }
+  data$unit_key <- original
+  data
+}
+
 filter_response_units <- function(responses_raw, units_filter_off = NULL) {
   if (is.null(units_filter_off) || nrow(responses_raw) == 0) {
     return(responses_raw)

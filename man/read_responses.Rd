@@ -14,7 +14,8 @@ for concise feedback, \code{"full"} for all details, or \code{"none"} to
 suppress these diagnostics.}
 }
 \value{
-A tibble.
+A tibble. When an original unit ID is missing, \code{unit_key_is_alias}
+identifies rows where \code{unit_key} contains the runtime alias.
 }
 \description{
 This function reads response files downloaded from the IQB Testcenter and

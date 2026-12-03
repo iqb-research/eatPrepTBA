@@ -60,6 +60,44 @@ test_that("read_responses expands response and last-state JSON columns", {
   expect_equal(out$response_progress, "complete")
 })
 
+test_that("CSV and API runtime unit names are matched as aliases when the original ID is absent", {
+  design <- tibble::tibble(login_name = "L", booklet_id = "B", variable_id = "V1",
+                           unit_key = c("U1", "U2"), unit_alias = c("U2", "U3"))
+  slots <- list(list(id = "elementCodes", content = '[{"id":"V1","value":"A","status":"VALUE_CHANGED"}]', ts = 1))
+  row <- list(groupname = "G", loginname = "L", code = "C", bookletname = "B",
+              unitname = "U2", responses = slots, laststate = '[{"PLAYER":"RUNNING"}]')
+  file <- tempfile(fileext = ".csv")
+  csv <- row
+  csv$responses <- as.character(jsonlite::toJSON(slots, auto_unbox = TRUE))
+  readr::write_delim(tibble::as_tibble(csv), file, delim = ";")
+  raw <- read_responses(file, diagnostics = "none")
+  old <- prepare_responses(raw)
+
+  current <- row
+  current$originalUnitId <- "U2"
+  current$unitname <- "U3"
+  row$originalUnitId <- ""
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) req,
+    resp_body_json = function(resp, ...) list(row, current),
+    .package = "httr2"
+  )
+  mixed <- prepare_responses(get_responses(fake_testcenter_workspace(), groups = "G",
+                                           diagnostics = "none"))
+  expect_identical(join_design_responses(design, old)$booklet_id_report, c("B", NA_character_))
+  expect_identical(join_design_responses(design, mixed)$booklet_id_report, c("B", "B"))
+  duplicate_alias <- dplyr::mutate(design, unit_alias = "U2")
+  expect_error(join_design_responses(duplicate_alias, old), "Multiple reference rows")
+  saved <- dplyr::select(old, -unit_alias, -unit_key_is_alias)
+  expect_error(join_design_responses(design, saved), "Re-import")
+  units <- dplyr::mutate(minimal_units(), unit_key = "U2")
+  local_codes <- code_responses(raw, units, prepare = TRUE)
+  expect_error(join_design_responses(design, local_codes), "before calling")
+  raw$unit_key <- "U1"
+  local_codes <- code_responses(raw, minimal_units(), prepare = TRUE)
+  expect_identical(join_design_responses(design, local_codes)$booklet_id_report, c("B", NA_character_))
+})
+
 test_that("read_system_checks unnests JSON response content from semicolon CSV", {
   file <- tempfile(fileext = ".csv")
   response_content <- jsonlite::toJSON(
@@ -146,6 +184,32 @@ test_that("prepare_responses and prepare_coded unnest response JSON", {
 
   expect_error(prepare_responses(tibble::tibble(x = "[]")), "responses")
   expect_error(prepare_coded(tibble::tibble(x = "[]")), "coded")
+})
+
+test_that("stored multivalue responses keep their original records for the design join", {
+  responses <- tibble::tibble(
+    login_name = "L1", booklet_id = "B", unit_key = "U",
+    coded = c('[{"id":"V1","value":["A","C"],"code":1},{"id":"V2","value":["B","D"]}]',
+              '[{"id":"V3","value":false},{"id":"V4","value":null},{"id":"V5","value":[]}]',
+              '[{"id":"V6","value":[42,null]},{"id":"V7","value":[42]}]')
+  )
+  design <- tibble::tibble(login_name = "L1", booklet_id = "B", unit_key = "U",
+                           variable_id = paste0("V", 1:7))
+  observed <- prepare_coded(responses, unnest_value = FALSE)
+  out <- join_design_responses(design, observed)
+  expect_identical(out$value, list(list("A", "C"), list("B", "D"), FALSE, NULL,
+                                   list(), list(42L, NULL), list(42L)))
+  expect_identical(out$booklet_id_report, rep("B", 7))
+  expect_equal(out$code_id, c(1L, rep(NA_integer_, 6)))
+
+  responses$coded <- '[{"id":"V1","value":["A","C"]}]'
+  expect_identical(prepare_coded(responses[1, ])$value, c("A", "C"))
+  expect_error(join_design_responses(design, prepare_coded(responses[1:2, ], unnest_value = FALSE)),
+               "Multiple responses")
+  responses$coded <- "[]"
+  empty <- prepare_coded(responses, unnest_value = FALSE)
+  expect_identical(empty$variable_id, character())
+  expect_identical(empty$value, list())
 })
 
 test_that("prepare_logs parses selected log event types", {

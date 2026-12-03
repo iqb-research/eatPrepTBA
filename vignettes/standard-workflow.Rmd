@@ -160,9 +160,10 @@ Aufgaben enthalten; Antworten und Design müssen dieselbe Erhebung abdecken.
 
 Für den direkten Vergleich mit im Report gespeicherten Kodierungen werden
 zuerst die Antworten entpackt und anschließend dem Design zugeordnet.
+Mit `unnest_value = FALSE` bleiben mehrere Werte derselben Antwort in einer Zeile.
 
 ```{r join-design-responses, eval=FALSE}
-observed <- prepare_coded(responses)
+observed <- prepare_coded(responses, unnest_value = FALSE)
 design_observed <- join_design_responses(design, observed)
 ```
 
@@ -170,6 +171,9 @@ Bei einer eindeutigen Abweichung wie `TH01a` und `TH01A` meldet die Funktion
 die Zuordnung einmal. Die Schreibweisen stehen in `booklet_id` (Design) und
 `booklet_id_report` (Report). Bei Rohantworten kann `prepare_responses()`
 die Daten für denselben Join vorbereiten.
+Bei `run-hot-restart` kann derselbe Login mehrere Sitzungen haben. Für den
+Join braucht jede Sitzung eigene Designzeilen mit dem vollständigen
+`login_code` aus dem Report.
 
 ## 3. Automatisch kodieren und Ergebnis prüfen
 

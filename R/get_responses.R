@@ -17,7 +17,8 @@
 #' checked for missing required slots and unexpected new slots, but the returned
 #' data are not changed by these diagnostics.
 #'
-#' @return A tibble.
+#' @return A tibble. When an original unit ID is missing, `unit_key_is_alias`
+#'   identifies rows where `unit_key` contains the runtime alias.
 #' @export
 #'
 #' @aliases
@@ -109,33 +110,15 @@ setMethod("get_responses",
                 diagnostics = diagnostics
               )
 
-              # For legacy reasons, this has to be added
-              # TODO: Can this be removed at a later point in time?
-              if (tibble::has_name(responses_raw, "originalUnitId")) {
-                unit_cols <- c(
-                  unit_key = "originalUnitId",
-                  unit_alias = "unitname"
-                )
-
-                responses_raw <-
-                  responses_raw %>%
-                  dplyr::mutate(
-                    originalUnitId = ifelse(is.na(originalUnitId) | originalUnitId == "", unitname, originalUnitId)
-                  )
-              } else {
-                unit_cols <- c(
-                  unit_key = "unitname"
-                )
-              }
-
               responses_raw %>%
+                response_unit_keys() %>%
                 dplyr::select(
                   dplyr::any_of(c(
                     group_id = "groupname",
                     login_name = "loginname",
                     login_code = "code",
                     booklet_id = "bookletname",
-                    unit_cols,
+                    "unit_key", "unit_alias", "unit_key_is_alias",
                     responses_nest = "responses",
                     laststate_nest = "laststate"
                   ))
@@ -147,7 +130,7 @@ setMethod("get_responses",
                 dplyr::group_by(
                   dplyr::across(dplyr::any_of(c("group_id", "login_name",
                                                 "login_code", "booklet_id",
-                                                "unit_key", "unit_alias")))
+                                                "unit_key", "unit_alias", "unit_key_is_alias")))
                 ) %>%
                 dplyr::summarise(
                   responses_nest = list(purrr::list_flatten(responses_nest)),

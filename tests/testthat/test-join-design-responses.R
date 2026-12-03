@@ -11,6 +11,7 @@ test_that("exact booklet spellings take precedence and keep the design order", {
   expect_identical(out$booklet_no, design$booklet_no)
   expect_identical(out$booklet_id_report, c("TH01a", "TH01A", NA_character_))
   expect_identical(out$value, c("lower", "upper", NA_character_))
+  expect_identical(.row_names_info(out, type = 1L), -nrow(design))
 })
 
 test_that("fallback considers every shared key and reports multiple matches once", {
@@ -78,6 +79,43 @@ test_that("ambiguous booklet spellings and duplicate responses abort", {
   expect_error(join_design_responses(design, design[c(1L, 1L), ]), "(?i)duplicate|multiple|more than one")
 })
 
+test_that("a missing XML code matches the empty API code for the same login", {
+  design <- read_testtakers(xml2::read_xml(
+    "<Testtakers><Group id='G'><Login name='A' mode='run-hot-return'><Booklet>B</Booklet></Login>
+       <Login name='B' mode='run-hot-return'><Booklet codes='C'>B</Booklet></Login></Group></Testtakers>"
+  ))
+  design <- dplyr::mutate(design, unit_key = "U", variable_id = "V")
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) req,
+    resp_body_json = function(...) list(list(
+      groupname = "G", loginname = "A", code = "", bookletname = "B", unitname = "U",
+      originalUnitId = "U", laststate = '[{"PLAYER":"RUNNING"}]',
+      responses = list(list(id = "responses", content = '[{"id":"V","value":"x"}]', ts = 1))
+    )),
+    .package = "httr2"
+  )
+  report <- prepare_coded(get_responses(fake_testcenter_workspace(), groups = "G", diagnostics = "none"))
+  joined <- join_design_responses(design, report)
+  expect_identical(joined$value, c("x", NA_character_))
+  expect_identical(joined$login_code, c(NA_character_, "C"))
+  expect_identical(report$login_code, "")
+})
+
+test_that("restart logins require individual sessions in the design", {
+  design <- tibble::tibble(group_id = "G", login_name = "L", login_code = "C1",
+                           login_mode = "run-hot-restart", booklet_id = "B", unit_key = "U", variable_id = "V")
+  report <- dplyr::mutate(design[c(1L, 1L), ], login_code = c("C1/abcd1234", "C1/efgh5678"), value = 1:2)
+  expect_error(join_design_responses(design, report), "run-hot-restart.*session")
+  sessions <- dplyr::select(report, -value)
+  expect_identical(join_design_responses(sessions, report[2:1, ])$value, 1:2)
+  expect_identical(join_design_responses(design, dplyr::mutate(report, group_id = "other"))$value, NA_integer_)
+
+  report$login_code <- c("abcd1234", "efgh5678")
+  design$login_code <- NA_character_
+  expect_error(join_design_responses(design, report), "run-hot-restart.*session")
+  expect_error(join_design_responses(dplyr::select(design, -login_code), report), "run-hot-restart.*session")
+})
+
 test_that("a variable-level key is required on both inputs", {
   design <- tibble::tibble(
     login_code = "C1", unit_key = "U1", variable_id = "V1", booklet_id = "B1"
@@ -86,4 +124,20 @@ test_that("a variable-level key is required on both inputs", {
 
   expect_error(join_design_responses(unit_level, design), "variable_id")
   expect_error(join_design_responses(design, unit_level), "variable_id")
+})
+
+test_that("XML state assignments match Testcenter's serialized report suffixes", {
+  design <- tibble::tibble(
+    login_name = "P1", unit_key = "U", variable_id = "V", booklet_id = "TH01a",
+    state = c("v:a ", "v:a;", "v:a;x:b;v:c;", NA_character_)
+  )
+  responses <- tibble::tibble(
+    login_name = "P1", unit_key = "U", variable_id = "V",
+    booklet_id = c("TH01a", "TH01a#v:c;x:b;:", "TH01a#v:a;:", "TH01a#v:a"),
+    value = 4:1
+  )
+
+  expect_no_message(out <- join_design_responses(design, responses))
+  expect_identical(out$value, 1:4)
+  expect_identical(out$state, design$state)
 })
