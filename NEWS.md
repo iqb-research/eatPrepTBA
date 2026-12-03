@@ -2,7 +2,7 @@
 
 ## bug fixes
 
-* `get_units()` keeps each vocabulary ID paired with its own text in `items_profiles`, including items with multiple secondary educational standards. For older Studio metadata, it matches `valueAsText` entries by position when there is one text per ID in the selected language.
+* `get_units()` keeps each vocabulary ID paired with its own text in `items_profiles`, including items with multiple secondary educational standards. It preserves numbered display texts from older Studio metadata when the `valueAsText` entries can be matched to the selected IDs.
 
 # eatPrepTBA 0.9.8.9051 [2026-12-01]
 

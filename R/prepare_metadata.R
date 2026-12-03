@@ -152,9 +152,9 @@ read_entry_values <- function(entry) {
       tibble::tibble(
         value_id = read_scalar_character(purrr::pluck(x, "id", .default = NA_character_)),
         value_text = coalesce_character(
+          legacy_text,
           read_text_value(purrr::pluck(x, "annotation", .default = NULL)),
-          read_text_value(purrr::pluck(x, "label", .default = NULL)),
-          legacy_text
+          read_text_value(purrr::pluck(x, "label", .default = NULL))
         )
       )
     }))
