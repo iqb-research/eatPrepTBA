@@ -65,6 +65,7 @@ reference:
   - get_system_checks
   - read_system_checks
   - get_design
+  - join_design_responses
   - get_booklets
   - read_booklet
   - get_testtakers

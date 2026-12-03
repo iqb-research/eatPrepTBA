@@ -1,5 +1,73 @@
-# Check only identifiers, before manual records are filtered or serialized.
-# The five additional joins run only when no manual record matches at all.
+# Keep the runtime name before replacing a marked key with the original ID.
+preserve_runtime_unit_alias <- function(data) {
+  marked <- which(data[["unit_key_is_alias"]] %in% TRUE)
+  if (!length(marked)) return(data)
+  alias <- rep_len(as.character(data[["unit_alias"]]), nrow(data))
+  fill <- marked[is.na(alias[marked]) | alias[marked] == ""]
+  if (length(fill)) {
+    alias[fill] <- as.character(data$unit_key[fill])
+    data$unit_alias <- alias
+  }
+  data
+}
+
+manual_code_keys <- function(manual, codable, responses, design) {
+  keys <- c("group_id", "login_code", "login_name", "booklet_id", "unit_key")
+  response_keys <- codable[keys]
+  alias <- rep_len(as.character(manual[["unit_alias"]]), nrow(manual))
+  omitted <- is.na(alias) | alias == ""
+  supplied <- any(!omitted)
+  response_keys$unit_alias <- response_runtime_alias(codable)
+  if (any(omitted)) {
+    implicit <- manual[omitted, keys]
+    missing <- which(is.na(responses$responses))
+    if ("unit_alias" %in% names(design)) {
+      match_manual_unit_alias(implicit, design, from_design = TRUE)
+      # For marked rows the design identifies the possible occurrences.
+      missing <- setdiff(missing, which(responses[["unit_key_is_alias"]] %in% TRUE))
+    }
+    occurrences <- response_keys
+    if (length(missing)) {
+      extra <- responses[missing, keys]
+      extra$unit_alias <- response_runtime_alias(responses[missing, ])
+      occurrences <- dplyr::bind_rows(occurrences, extra)
+    }
+    alias[omitted] <- match_manual_unit_alias(implicit, occurrences)
+  }
+  if (!supplied) response_keys$unit_alias <- NULL
+  list(manual_alias = if (supplied) alias, response_keys = response_keys)
+}
+
+match_manual_unit_alias <- function(manual, assignments, from_design = FALSE) {
+  alias <- response_runtime_alias(assignments)
+  unit <- as.character(assignments$unit_key)
+  if (!any(unit[which(alias != unit)] %in% manual$unit_key)) return(as.character(manual$unit_key))
+  relevant <- which(unit %in% manual$unit_key)
+  keys <- intersect(names(manual), names(assignments))
+  query <- as.data.frame(manual)[keys]
+  reference <- as.data.frame(assignments)[relevant, keys, drop = FALSE]
+  reference$unit_alias <- alias[relevant]
+  if (from_design) {
+    reference$booklet_id <- design_booklet_id(reference$booklet_id, assignments[["state"]][relevant])
+    if ("login_code" %in% keys) {
+      reference$login_code <- dplyr::na_if(as.character(reference$login_code), "")
+      query$login_code <- dplyr::na_if(as.character(query$login_code), "")
+    }
+  }
+  reference <- vctrs::vec_unique(reference)
+  group <- vctrs::vec_group_id(reference[keys])
+  first <- !duplicated(group)
+  if (from_design && all(first)) return(invisible(NULL))
+  candidates <- reference[first, keys, drop = FALSE]
+  rows <- if (from_design) match_booklet_rows(query, candidates) else vctrs::vec_match(query, candidates)
+  multiple <- which(rows %in% group[!first])
+  if (length(multiple)) {
+    cli::cli_abort("The manual code for unit {.val {unique(query$unit_key[multiple])}} could refer to multiple occurrences. Supply {.field unit_alias} in {.arg codes_manual}.")
+  }
+  reference$unit_alias[first][rows]
+}
+
+# Check identifiers before manual records are filtered or serialized.
 warn_unmatched_manual_codes <- function(codes_manual, responses, keys) {
   n_manual <- nrow(codes_manual)
   if (n_manual == 0L) return(invisible(NULL))
@@ -34,7 +102,7 @@ warn_unmatched_manual_codes <- function(codes_manual, responses, keys) {
       n_candidates <- matches_without_key[[key]]
       message <- c(message, "i" = paste0(
         "Without {.field ", key, "}, ", n_candidates, " of ", n_manual,
-        " manual code records would match the other four keys."
+        " manual code records would match the remaining keys."
       ))
     }
     if (any(matches_without_key > 0)) {

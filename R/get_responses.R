@@ -17,7 +17,8 @@
 #' checked for missing required slots and unexpected new slots, but the returned
 #' data are not changed by these diagnostics.
 #'
-#' @return A tibble.
+#' @return A tibble. When an original unit ID is missing, `unit_key_is_alias`
+#'   identifies rows where `unit_key` contains the runtime alias.
 #' @export
 #'
 #' @aliases
@@ -91,6 +92,10 @@ setMethod("get_responses",
               }
 
               n_before_filter <- nrow(responses_raw)
+              if (!is.null(units_filter_off) && "unitname" %in% names(responses_raw)) {
+                responses_raw <- responses_raw[!responses_raw$unitname %in% units_filter_off, ]
+              }
+              responses_raw <- response_unit_keys(responses_raw)
               responses_raw <- filter_response_units(responses_raw, units_filter_off)
               announce_response_unit_filter(
                 n_before_filter,
@@ -109,25 +114,6 @@ setMethod("get_responses",
                 diagnostics = diagnostics
               )
 
-              # For legacy reasons, this has to be added
-              # TODO: Can this be removed at a later point in time?
-              if (tibble::has_name(responses_raw, "originalUnitId")) {
-                unit_cols <- c(
-                  unit_key = "originalUnitId",
-                  unit_alias = "unitname"
-                )
-
-                responses_raw <-
-                  responses_raw %>%
-                  dplyr::mutate(
-                    originalUnitId = ifelse(is.na(originalUnitId) | originalUnitId == "", unitname, originalUnitId)
-                  )
-              } else {
-                unit_cols <- c(
-                  unit_key = "unitname"
-                )
-              }
-
               responses_raw %>%
                 dplyr::select(
                   dplyr::any_of(c(
@@ -135,7 +121,7 @@ setMethod("get_responses",
                     login_name = "loginname",
                     login_code = "code",
                     booklet_id = "bookletname",
-                    unit_cols,
+                    "unit_key", "unit_alias", "unit_key_is_alias",
                     responses_nest = "responses",
                     laststate_nest = "laststate"
                   ))
@@ -150,6 +136,7 @@ setMethod("get_responses",
                                                 "unit_key", "unit_alias")))
                 ) %>%
                 dplyr::summarise(
+                  dplyr::across(dplyr::any_of("unit_key_is_alias"), all),
                   responses_nest = list(purrr::list_flatten(responses_nest)),
                   laststate_nest = list(laststate_nest),
                   .groups = "drop"

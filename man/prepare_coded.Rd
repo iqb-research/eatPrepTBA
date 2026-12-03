@@ -4,10 +4,14 @@
 \alias{prepare_coded}
 \title{Prepares codes}
 \usage{
-prepare_coded(responses)
+prepare_coded(responses, unnest_value = TRUE)
 }
 \arguments{
 \item{responses}{Tibble. Responses retrieved from the IQB Testcenter via \code{\link[=get_responses]{get_responses()}} or from an extracted csv and read via \code{\link[=read_responses]{read_responses()}}. It can be used for data gathered by the StarS player.}
+
+\item{unnest_value}{Logical. The default expands each value into character
+rows. Set to \code{FALSE} for \code{\link[=join_design_responses]{join_design_responses()}} to keep one row per
+response record and preserve scalar, array and null values in a list-column.}
 }
 \value{
 A tibble.
@@ -15,5 +19,5 @@ A tibble.
 \description{
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
 
-This function returns the responses in a format where the values are still list columns that need to be unpacked.
+Unpacks the response records stored in the Testcenter report's \code{coded} column.
 }

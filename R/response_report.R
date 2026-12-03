@@ -55,12 +55,54 @@ response_report_entry_to_tibble <- function(x) {
   tibble::as_tibble_row(x)
 }
 
+response_runtime_alias <- function(data) {
+  key <- as.character(data$unit_key)
+  alias <- as.character(data[["unit_alias"]])
+  if (!length(alias)) return(key)
+  missing <- is.na(alias) | alias == ""
+  if (any(missing)) alias[missing] <- key[missing]
+  alias
+}
+
+# Older reports supply only the runtime name, which can be a booklet-specific alias.
+response_unit_keys <- function(data) {
+  original <- data[["originalUnitId"]]
+  alias <- data[["unitname"]]
+  if (is.null(alias)) {
+    data$unit_key <- original
+    return(data)
+  }
+  data$unit_alias <- alias
+  if (is.null(original)) original <- rep(NA_character_, nrow(data))
+  missing <- is.na(original) | original == ""
+  # Earlier or later entries for the same runtime unit may supply its original ID.
+  if (any(missing) && !all(missing)) {
+    fill <- which(missing & !is.na(alias) & alias != "")
+    keys <- intersect(c("file", "groupname", "loginname", "code", "bookletname", "unitname"), names(data))
+    history <- vctrs::vec_group_id(data[keys])
+    known <- vctrs::vec_unique(data.frame(history = history[!missing], id = original[!missing]))
+    ambiguous <- history[fill] %in% known$history[duplicated(known$history)]
+    if (any(ambiguous)) {
+      cli::cli_abort("Multiple original unit IDs for runtime alias {.val {unique(alias[fill[ambiguous]])}} in the same response history.")
+    }
+    hits <- match(history[fill], known$history)
+    original[fill] <- known$id[hits]
+    missing[fill] <- is.na(hits)
+  }
+  if (any(missing)) {
+    data$unit_key_is_alias <- missing
+    original[missing] <- alias[missing]
+  }
+  data$unit_key <- original
+  data
+}
+
 filter_response_units <- function(responses_raw, units_filter_off = NULL) {
   if (is.null(units_filter_off) || nrow(responses_raw) == 0) {
     return(responses_raw)
   }
 
-  unit_filter_cols <- intersect(c("unitname", "originalUnitId"), names(responses_raw))
+  unit_filter_cols <- intersect(c("unitname", "originalUnitId", "unit_key"), names(responses_raw))
 
   if (length(unit_filter_cols) == 0) {
     return(responses_raw)
