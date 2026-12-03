@@ -47,6 +47,9 @@ get_metadata_profile <- function(url) {
       profile_read %>%
       dplyr::mutate(
         prefLabel.de = dplyr::case_when(
+          is_educational_standard_field(profile_name) &
+            (is.na(prefLabel.de) | trimws(prefLabel.de) %in% "" |
+               trimws(notation) %in% "" | has_standard_number(prefLabel.de, notation)) ~ prefLabel.de,
           !is.na(notation) ~ stringr::str_glue("{{{notation}}} {prefLabel.de}") %>% as.character(),
           .default = prefLabel.de
         )
@@ -92,10 +95,15 @@ narrow_profile_list <- function(x) {
     purrr::reduce(dplyr::bind_rows)
 }
 
-prepare_profile_list <- function(url) {
+prepare_profile_list <- function(url, timeout = NULL) {
   if (!is.na(url)) {
-    httr2::request(url) %>%
-      httr2::req_url_path_append("index.json") %>%
+    request <- httr2::request(url) %>%
+      httr2::req_url_path_append("index.json")
+    if (!is.null(timeout)) {
+      request <- httr2::req_timeout(request, timeout)
+    }
+
+    request %>%
       httr2::req_perform() %>%
       httr2::resp_body_json() %>%
       purrr::pluck("hasTopConcept") %>%
