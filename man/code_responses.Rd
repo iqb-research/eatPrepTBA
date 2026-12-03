@@ -29,7 +29,10 @@ code_responses(
 
 \item{design}{Optional assignment table from \code{\link[=get_design]{get_design()}}. Supply it for
 legacy reports that contain only runtime unit aliases. The design identifies
-the original unit before its coding scheme is selected.}
+the original unit before its coding scheme is selected. A unit-level design
+from \code{get_design(workspace)} includes assignments without variables.
+Unresolved aliases outside the design's group/login pairs and unassigned
+empty arrays within a known variable-level assignment are skipped with a warning.}
 }
 \value{
 A tibble, including logical \code{coding_from_not_reached}.
@@ -45,9 +48,12 @@ classify against the full test design.
 \details{
 Manual codes are matched to response rows using \code{group_id}, \code{login_code},
 \code{login_name}, \code{booklet_id}, and the original \code{unit_key}. Manual records carrying
-the reader's \code{unit_key_is_alias} flag use the same design lookup. A warning reports manual records
+the reader's \code{unit_key_is_alias} flag use the same design lookup. Supply
+\code{unit_alias} when the report or supplied design contains multiple runtime
+names for that person's original unit in the same booklet, even if only
+one occurrence has a response payload. A warning reports manual records
 without a matching response row with a nonmissing payload. If none match,
-the warning also reports how many records would match the other four keys
+the warning also reports how many records would match the remaining keys
 when each key is omitted in turn. This diagnostic does not change the keys
 or check whether a variable-level override takes effect.
 

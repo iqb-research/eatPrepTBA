@@ -60,6 +60,49 @@ unit_order_fields <- function(out) {
                   code_id, code_score, id_used)
 }
 
+test_that("a coded response cannot be credited to two people with the same empty code", {
+  f <- unit_order_fixture(rep("A", 3))
+  design <- dplyr::mutate(f$design[c(1, 1), ], group_id = "G",
+                          login_name = c("P", "Q"), login_code = NA_character_, person_id = 1:2)
+  coded <- dplyr::mutate(f$coded[1, ], group_id = "G", login_name = "P", login_code = "", person_id = 1L)
+  complete <- function(ids) suppressMessages(complete_design(coded, f$units, design, identifiers = ids))
+  expect_error(complete(c("group_id", "login_code")), "identifiers.*login_name")
+  expect_equal(complete(c("group_id", "login_name", "login_code"))$code_id, c(1, -96))
+  expect_equal(complete("person_id")$code_id, c(1, -96))
+  ids_missing <- c("login_name", "person_id")
+  expect_error(complete_design(dplyr::select(coded, -dplyr::all_of(ids_missing)), f$units,
+                               dplyr::select(design, -dplyr::all_of(ids_missing))),
+               class = "dplyr_error_join_relationship_one_to_many")
+
+  design$group_id[2] <- "other"
+  expect_equal(complete(c("group_id", "login_code"))$code_id, c(1, -96))
+  coded$login_name <- "Q"
+  expect_error(complete(c("group_id", "login_code")), "identifiers.*login_name")
+  preview <- dplyr::mutate(coded[c(1, 1), ], group_id = "preview", person_id = 3L, login_name = c("X", "Y"))
+  coded <- dplyr::bind_rows(coded, preview)
+  expect_equal(complete("person_id")$code_id, c(1, -96))
+  coded$login_name[1] <- NA_character_
+  expect_equal(complete(c("group_id", "login_code"))$code_id, c(1, -96))
+})
+
+test_that("completion requires full restart sessions before assigning missings", {
+  f <- unit_order_fixture(c("A", "A", "A"))
+  design <- dplyr::mutate(f$design[1, ], group_id = "G", login_name = "P",
+                          login_mode = "run-hot-restart", login_code = "C")
+  coded <- dplyr::mutate(f$coded[c(1, 1), ], group_id = "G", login_name = "P",
+                         login_code = c("C/abcd1234", "C/efgh5678"), code_score = c(1, 0))
+  expect_error(complete_design(coded, f$units, design), "run-hot-restart.*session")
+  sessions <- dplyr::mutate(design[c(1, 1), ], login_code = coded$login_code)
+  expect_equal(suppressMessages(complete_design(coded[2:1, ], f$units, sessions))$code_score, c(1, 0))
+  other <- dplyr::mutate(coded, group_id = "other")
+  expect_equal(suppressMessages(complete_design(other, f$units, design))$code_id, -96)
+
+  design$login_code <- NA_character_
+  coded$login_code <- c("abcd1234", "efgh5678")
+  expect_error(complete_design(coded, f$units, design), "run-hot-restart.*session")
+  expect_error(complete_design(coded, f$units, dplyr::select(design, -login_code)), "run-hot-restart.*session")
+})
+
 test_that("within-unit order distinguishes inner missings from the trailing region", {
   for (type in c("O", "NR")) {
     f <- unit_order_fixture(c(type, "A", type))

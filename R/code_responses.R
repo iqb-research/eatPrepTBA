@@ -8,7 +8,10 @@
 #' @param missings Data frame (optional). Provide missing meta data with `code_id`, `code_status`, `code_score`, and `code_type`. Defaults to `NULL` and uses default scheme.
 #' @param design Optional assignment table from [get_design()]. Supply it for
 #'   legacy reports that contain only runtime unit aliases. The design identifies
-#'   the original unit before its coding scheme is selected.
+#'   the original unit before its coding scheme is selected. A unit-level design
+#'   from `get_design(workspace)` includes assignments without variables.
+#'   Unresolved aliases outside the design's group/login pairs and unassigned
+#'   empty arrays within a known variable-level assignment are skipped with a warning.
 #'
 #' @description
 #' This function automatically codes responses by using the `eatAutoCode`
@@ -21,9 +24,12 @@
 #' @details
 #' Manual codes are matched to response rows using `group_id`, `login_code`,
 #' `login_name`, `booklet_id`, and the original `unit_key`. Manual records carrying
-#' the reader's `unit_key_is_alias` flag use the same design lookup. A warning reports manual records
+#' the reader's `unit_key_is_alias` flag use the same design lookup. Supply
+#' `unit_alias` when the report or supplied design contains multiple runtime
+#' names for that person's original unit in the same booklet, even if only
+#' one occurrence has a response payload. A warning reports manual records
 #' without a matching response row with a nonmissing payload. If none match,
-#' the warning also reports how many records would match the other four keys
+#' the warning also reports how many records would match the remaining keys
 #' when each key is omitted in turn. This diagnostic does not change the keys
 #' or check whether a variable-level override takes effect.
 #'
@@ -97,6 +103,7 @@ code_responses <- function(responses,
     responses$responses <- NA_character_
   }
 
+  responses <- preserve_runtime_unit_alias(responses)
   responses_codable <-
     responses %>%
     dplyr::filter(!is.na(responses))
@@ -126,14 +133,17 @@ code_responses <- function(responses,
   units <- tibble::as_tibble(units)
   assert_cols(units, units_cols, "units")
 
-  responses_codable$unit_key <- resolve_response_unit_keys(responses_codable, design, coded = FALSE, require_match = TRUE)
+  responses_codable$unit_key <- resolve_response_unit_keys(responses_codable, design, coded = FALSE, source = "responses")
   if ("unit_key_is_alias" %in% names(responses_codable)) {
+    skipped <- which(responses_codable$unit_key_is_alias & is.na(responses_codable$unit_key))
+    if (length(skipped)) responses_codable <- responses_codable[-skipped, , drop = FALSE]
     responses_codable$unit_key_is_alias[which(responses_codable$unit_key_is_alias)] <- FALSE
   }
   if (any(codes_manual[["unit_key_is_alias"]] %in% TRUE)) {
     # Unmarked manual records use the original unit ID.
+    codes_manual <- preserve_runtime_unit_alias(codes_manual)
     codes_manual$unit_key_is_alias <- codes_manual$unit_key_is_alias %in% TRUE
-    codes_manual$unit_key <- resolve_response_unit_keys(codes_manual, design, coded = FALSE, require_match = TRUE)
+    codes_manual$unit_key <- resolve_response_unit_keys(codes_manual, design, coded = FALSE, source = "codes_manual")
   }
 
   units_prep <-
@@ -199,8 +209,11 @@ code_responses <- function(responses,
   if (!is.null(codes_manual)) {
     cli::cli_h3("Prepare manual codes")
 
-    manual_join_keys <- c("group_id", "login_code", "login_name", "booklet_id", "unit_key")
-    warn_unmatched_manual_codes(codes_manual, responses_codable, manual_join_keys)
+    occurrences <- manual_code_keys(codes_manual, responses_codable, responses, design)
+    codes_manual$unit_alias <- occurrences$manual_alias
+    response_keys <- occurrences$response_keys
+    manual_join_keys <- names(response_keys)
+    warn_unmatched_manual_codes(codes_manual, response_keys, manual_join_keys)
 
     pcs_variables_insert <-
       pcs_variables %>%
@@ -219,15 +232,7 @@ code_responses <- function(responses,
 
     codes_manual_prepared <-
       codes_manual %>%
-      dplyr::select(any_of(c(
-        "group_id",
-        "booklet_id",
-        "login_code",
-        "login_name",
-        "variable_id",
-        "unit_key",
-        "code_id"
-      ))) %>%
+      dplyr::select(dplyr::all_of(c(manual_join_keys, "variable_id", "code_id"))) %>%
       dplyr::filter(unit_key %in% unit_keys) %>%
       dplyr::mutate(
         code_id = as.integer(code_id)
@@ -296,13 +301,10 @@ code_responses <- function(responses,
           ))
       )
 
-    # TODO: Add filter for unit_keys that are only in coding_schemes, also needs to be arranged
-    responses_inserted <-
-      responses_codable %>%
-      dplyr::left_join(
-        codes_manual_json,
-        by = manual_join_keys
-      )
+    responses_inserted <- responses_codable
+    responses_inserted$manual <- codes_manual_json$manual[
+      vctrs::vec_match(response_keys, codes_manual_json[manual_join_keys])
+    ]
 
   } else {
     responses_inserted <- responses_codable

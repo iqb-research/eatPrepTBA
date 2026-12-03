@@ -22,6 +22,9 @@
 #' suffix literally. A separate design `state` supplies the suffix when the ID
 #' has none. The result retains the design's original `booklet_id`.
 #' Empty and missing login codes match when `login_code` is a person identifier.
+#' The selected identifiers must distinguish the people in the data. Each coded
+#' response must match at most one assigned design row. A
+#' `run-hot-restart` assignment needs the full report login code for each session.
 #'
 #' Only variables explicitly linked to items in `items_list` (or `item_metadata`
 #' when `items_list` is absent), and their direct and indirect source variables,
@@ -108,6 +111,18 @@ complete_design <- function(coded,
   checkmate::assert_tibble(coded)
   coded_cols <- c(identifiers, "unit_key", "unit_alias", "variable_id", "booklet_id", "code_status", "value", "code_id", "code_type", "code_score")
   assert_cols(coded, coded_cols, "coded")
+  original_login_code <- character()
+  if ("login_code" %in% identifiers && ("" %in% design$login_code || "" %in% coded$login_code)) {
+    # Use one person key for joining and missing classification, then restore the design code.
+    original_login_code <- utils::tail(make.unique(c(names(design), names(coded), ".design_login_code")), 1L)
+    design[[original_login_code]] <- design$login_code
+    design$login_code <- dplyr::na_if(as.character(design$login_code), "")
+    coded$login_code <- dplyr::na_if(as.character(coded$login_code), "")
+  }
+  shared_logins <- intersect(c("group_id", "login_name", "login_code"), intersect(names(design), names(coded)))
+  check_restart_sessions(design, coded, union(identifiers, shared_logins),
+                         !is.na(coded$unit_key) & !is.na(coded$variable_id))
+  check_completion_person_keys(design, coded, identifiers)
   # A score computed with another unit's scheme must be recoded from its source.
   resolve_response_unit_keys(coded, design, coded = TRUE)
   has_nr_provenance <- "coding_from_not_reached" %in% names(coded)
@@ -199,21 +214,14 @@ complete_design <- function(coded,
   design$booklet_merge <- booklet_case_key(
     design_booklet_id(design$booklet_id, design[["state"]]), stringr::str_to_upper
   )
-  original_login_code <- character()
-  if ("login_code" %in% identifiers && ("" %in% design$login_code || "" %in% coded$login_code)) {
-    # Use one person key for joining and missing classification, then restore the design code.
-    original_login_code <- utils::tail(make.unique(c(names(design), names(coded), ".design_login_code")), 1L)
-    design[[original_login_code]] <- design$login_code
-    design$login_code <- dplyr::na_if(as.character(design$login_code), "")
-    coded$login_code <- dplyr::na_if(as.character(coded$login_code), "")
-  }
   design_coded <-
     design %>%
     dplyr::select(-dplyr::any_of(c("variable_position", "coding_from_not_reached"))) %>%
     dplyr::left_join(
       coded %>% dplyr::mutate(booklet_merge = booklet_case_key(booklet_id, stringr::str_to_upper)) %>%
         dplyr::select(-booklet_id, -dplyr::any_of("variable_position")),
-      by = dplyr::join_by(!!! c(identifiers, "booklet_merge", "unit_key", "unit_alias", "variable_id"))
+      by = dplyr::join_by(!!! c(identifiers, "booklet_merge", "unit_key", "unit_alias", "variable_id")),
+      relationship = "one-to-many"
     ) %>%
     dplyr::select(-dplyr::any_of(c("variable_source_type"))) %>%
     dplyr::left_join(units_cs_merge,
@@ -364,6 +372,34 @@ complete_design <- function(coded,
     out[[original_login_code]] <- NULL
   }
   out
+}
+
+check_completion_person_keys <- function(design, coded, identifiers) {
+  if (!length(identifiers)) cli::cli_abort("Supply person {.arg identifiers} shared by the design and coded responses.")
+  testcenter <- c("group_id", "login_name", "login_code")
+  extra <- setdiff(intersect(testcenter, union(names(design), names(coded))), identifiers)
+  if (!length(extra)) return(invisible(NULL))
+  people <- lapply(list(design, coded), function(data) {
+    records <- vctrs::vec_unique(as.data.frame(data)[c(identifiers, intersect(extra, names(data)))])
+    if ("login_code" %in% intersect(extra, names(data))) {
+      # A login without a code is distinct from a login with an assigned code.
+      records$login_code <- dplyr::coalesce(as.character(records$login_code), "")
+    }
+    records
+  })
+  in_design <- vctrs::vec_in(people[[2]][identifiers], people[[1]][identifiers])
+  people[[2]] <- people[[2]][in_design, , drop = FALSE]
+  # A custom ID can link independently labelled source tables.
+  if (all(identifiers %in% testcenter)) people <- list(dplyr::bind_rows(people))
+  for (records in people) {
+    for (field in intersect(extra, names(records))) {
+      known <- !is.na(records[[field]]) & (field == "login_code" | records[[field]] != "")
+      assignments <- vctrs::vec_unique(records[known, c(identifiers, field), drop = FALSE])
+      if (vctrs::vec_duplicate_any(assignments[identifiers])) {
+        cli::cli_abort("The selected {.arg identifiers} identify multiple {.field {field}} values. Supply identifiers that distinguish each person.")
+      }
+    }
+  }
 }
 
 # Static ordering of one unit; no response values or person-specific data enter.

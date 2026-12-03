@@ -34,6 +34,45 @@ test_that("matching manual records remain quiet and are applied", {
   expect_no_warning(warn_unmatched_manual_codes(f$manual[0, ], f$responses, f$keys))
 })
 
+test_that("a manual correction targets one occurrence of a repeated unit", {
+  f <- manual_match_fixture()
+  f$units$coding_scheme <- autocoder_contract_scheme(list(autocoder_contract_variable("v1")))
+  raw <- dplyr::mutate(f$responses, login_code = "P", unit_key = c("U1", "alias2"),
+                       unit_alias = unit_key, unit_key_is_alias = TRUE)
+  design <- dplyr::mutate(dplyr::select(raw, group_id, login_name, login_code, booklet_id, unit_alias),
+                          unit_key = "U1")
+  manual <- dplyr::mutate(dplyr::select(raw[2, ], -responses, -unit_alias),
+                          variable_id = "V1", code_id = 1L)
+  run <- function(responses, codes, assignments = NULL) {
+    suppressMessages(code_responses(responses, f$units, prepare = TRUE,
+                                   codes_manual = codes, design = assignments))
+  }
+  # A marked legacy key identifies the requested occurrence even without a separate alias column.
+  out <- run(raw, manual, design)
+  expect_equal(out$code_score[match(c("U1", "alias2"), out$unit_alias)], c(0, 1))
+
+  current <- dplyr::mutate(raw, unit_key = "U1", unit_key_is_alias = FALSE)
+  manual <- dplyr::mutate(manual, unit_key = "U1", unit_alias = "alias2", unit_key_is_alias = FALSE)
+  out <- run(current, manual)
+  expect_equal(out$code_score[match(c("U1", "alias2"), out$unit_alias)], c(0, 1))
+  unqualified <- dplyr::select(manual, -unit_alias)
+  expect_error(run(current, unqualified), "unit_alias")
+  expect_error(run(current[1, ], unqualified, design), "unit_alias")
+
+  current$responses[2] <- NA_character_
+  expect_error(run(current, unqualified), "unit_alias")
+  result <- capture_manual_match_warning(run(current, manual, design))
+  expect_equal(result$value$code_score, 0)
+  expect_equal(result$warning$matches_without_key[["unit_alias"]], 1)
+
+  # Explicit and inferred occurrences can coexist in one manual table.
+  other <- dplyr::mutate(current[1, ], login_code = "Q", unit_alias = "other")
+  manual <- dplyr::bind_rows(manual, dplyr::mutate(unqualified, login_code = "Q"))
+  raw <- dplyr::bind_rows(dplyr::mutate(raw, unit_key = "U1", unit_key_is_alias = FALSE), other)
+  out <- run(raw, manual)
+  expect_equal(out$code_score[match(c("U1", "alias2", "other"), out$unit_alias)], c(0, 1, 1))
+})
+
 test_that("NA versus empty login codes raises one warning without changing coding", {
   f <- manual_match_fixture()
   f$responses$login_code <- ""

@@ -171,8 +171,9 @@ Bei einer eindeutigen Abweichung wie `TH01a` und `TH01A` meldet die Funktion
 die Zuordnung einmal. Die Schreibweisen stehen in `booklet_id` (Design) und
 `booklet_id_report` (Report). Bei Rohantworten kann `prepare_responses()`
 die Daten für denselben Join vorbereiten.
-Bei `run-hot-restart` kann derselbe Login mehrere Sitzungen haben. Für den
-Join braucht jede Sitzung eigene Designzeilen mit dem vollständigen
+Bei `run-hot-restart` kann derselbe Login mehrere Sitzungen haben. Für
+`join_design_responses()` und die spätere Missing-Zuweisung mit `complete_design()`
+braucht jede ausgewertete Sitzung eigene Designzeilen mit dem vollständigen
 `login_code` aus dem Report.
 
 ## 3. Automatisch kodieren und Ergebnis prüfen
@@ -184,6 +185,12 @@ Kodierschemas Codes (`code_id`) und Punkte (`code_score`). Dafür nutzt es
 `prepare = TRUE` bereitet das Ergebnis für die weiteren Schritte auf.
 Bei älteren Exporten kann der Unit-Name ein Alias sein. Mit `design = design`
 ermittelt die Funktion vor der Kodierung die Original-Unit und deren Kodierschema.
+Eine Warnung nennt nicht zuordenbare Aliasse, wenn der Gruppen-Login im Design
+fehlt (etwa bei Vorschau-Logins) oder im zugewiesenen Heft für eine leere
+Antwort (`[]`) keine Unit mit Variablen vorliegt. Diese Zeilen werden übersprungen.
+Für die Kodierung aller zugewiesenen Units einschließlich Intro-Seiten kann
+`design = get_design(testcenter, mode = "run-hot-return")` übergeben werden.
+Für weitere Logins den Modus und die Auswahl der Reportdaten aufeinander abstimmen.
 **Die abschließende Missing-Zuweisung folgt erst in Abschnitt 5.**
 
 ```{r code, eval=FALSE}
@@ -235,7 +242,8 @@ Dann `missings = missings` als Argument in Abschnitt 4 (falls genutzt) und 5 erg
 Die fertige Tabelle `codes_manual` benötigt `group_id`, `login_name`,
 `login_code`, `booklet_id`, `unit_key`, `variable_id` und `code_id`:
 genau einen Code je zu kodierender Antwort, passend zum Kodierschema.
-`unit_key` bezeichnet die Original-Unit aus dem Design.
+`unit_key` bezeichnet die Original-Unit aus dem Design. Kommt sie im selben
+Testheft mehrfach vor, identifiziert `unit_alias` das zu korrigierende Vorkommen.
 `code_id` enthält den Code, nicht die Punktzahl.
 
 ```{r manual-codes, eval=FALSE}

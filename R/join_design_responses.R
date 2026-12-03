@@ -40,7 +40,7 @@ join_design_responses <- function(design, responses) {
       out$login_code <- dplyr::na_if(as.character(out$login_code), "")
     }
     if ("unit_alias" %in% shared) {
-      out$unit_alias <- dplyr::coalesce(dplyr::na_if(as.character(out$unit_alias), ""), as.character(out$unit_key))
+      out$unit_alias <- response_runtime_alias(out)
     }
     out
   }
@@ -51,21 +51,7 @@ join_design_responses <- function(design, responses) {
   incomplete <- is.na(report_keys$unit_key) | is.na(report_keys$variable_id) |
     Reduce(`&`, lapply(report_keys[login], function(x) is.na(x) | x == ""))
   report_keys$booklet_id[incomplete] <- NA
-  restart <- design[["login_mode"]] %in% "run-hot-restart"
-  if (any(restart)) {
-    person <- intersect(c("group_id", "login_name", "login_code"), shared)
-    assignments <- vctrs::vec_unique(design_keys[restart, person, drop = FALSE])
-    sessions <- vctrs::vec_unique(report_keys[!incomplete, person, drop = FALSE])
-    if ("login_code" %in% person) {
-      identified <- !is.na(sessions$login_code) & vctrs::vec_in(sessions, assignments)
-      sessions <- sessions[!identified, , drop = FALSE]
-      # Testcenter reports code/session or just session for a login without a code.
-      sessions$login_code <- dplyr::na_if(sub("(^|/)[^/]*$", "", sessions$login_code), "")
-    }
-    if (any(vctrs::vec_in(sessions, assignments))) {
-      cli::cli_abort("A run-hot-restart login can represent multiple sessions. Supply one design per session with the full report login_code on each row.")
-    }
-  }
+  check_restart_sessions(design, responses, intersect(c("group_id", "login_name", "login_code"), shared), !incomplete)
   rows <- match_booklet_rows(report_keys, design_keys)
   repeated <- unique(rows[!is.na(rows) & duplicated(rows)])
   if (length(repeated)) {
@@ -80,9 +66,27 @@ join_design_responses <- function(design, responses) {
                    .name_repair = make.unique)
 }
 
+check_restart_sessions <- function(design, responses, person, observed) {
+  restart <- design[["login_mode"]] %in% "run-hot-restart"
+  if (!any(restart)) return(invisible(NULL))
+  assignments <- vctrs::vec_unique(as.data.frame(design)[restart, person, drop = FALSE])
+  sessions <- vctrs::vec_unique(as.data.frame(responses)[observed, person, drop = FALSE])
+  if ("login_code" %in% person) {
+    assignments$login_code <- dplyr::na_if(as.character(assignments$login_code), "")
+    sessions$login_code <- dplyr::na_if(as.character(sessions$login_code), "")
+    identified <- !is.na(sessions$login_code) & vctrs::vec_in(sessions, assignments)
+    sessions <- sessions[!identified, , drop = FALSE]
+    # Testcenter reports code/session or just session for a login without a code.
+    sessions$login_code <- dplyr::na_if(sub("(^|/)[^/]*$", "", sessions$login_code), "")
+  }
+  if (any(vctrs::vec_in(sessions, assignments))) {
+    cli::cli_abort("A run-hot-restart login can represent multiple sessions. Supply one design per session with the full report login_code on each row.")
+  }
+}
+
 # A runtime alias identifies a unit within a booklet, independently of its variables.
 resolve_response_unit_keys <- function(responses, design, coded = "coding_from_not_reached" %in% names(responses),
-                                       require_match = FALSE) {
+                                       source = NULL) {
   key <- responses[["unit_key"]]
   alias <- responses[["unit_alias"]]
   provenance <- responses[["unit_key_is_alias"]]
@@ -91,7 +95,7 @@ resolve_response_unit_keys <- function(responses, design, coded = "coding_from_n
   same_key <- if (is.null(alias)) TRUE else is.na(alias) | alias == "" | as.character(alias) == as.character(key)
   marked <- which(provenance %in% TRUE & same_key)
   if (is.null(design)) {
-    if (require_match && length(marked)) {
+    if (!is.null(source) && length(marked)) {
       cli::cli_abort("These responses only identify runtime unit aliases. Supply {.arg design} to {.fn code_responses} to select their original coding schemes.")
     }
     return(key)
@@ -124,7 +128,7 @@ resolve_response_unit_keys <- function(responses, design, coded = "coding_from_n
     reference$login_code <- dplyr::na_if(as.character(reference$login_code), "")
   }
   query$unit_key <- as.character(query$unit_key)
-  reference$unit_key <- dplyr::coalesce(dplyr::na_if(runtime, ""), original)
+  reference$unit_key <- response_runtime_alias(design)
   reference$original <- original
   reference <- vctrs::vec_unique(reference)
   hits <- match_booklet_rows(query, reference[keys])
@@ -136,12 +140,48 @@ resolve_response_unit_keys <- function(responses, design, coded = "coding_from_n
   if (coded && any(changed)) {
     cli::cli_abort("A runtime alias identified a different unit after local coding. Resolve the original unit IDs before calling {.fn code_responses}.")
   }
-  if (require_match && anyNA(resolved[seq_along(marked)])) {
-    cli::cli_abort("The design does not identify the original unit for every reported runtime alias.")
+  missing <- if (!is.null(source)) which(is.na(resolved[seq_along(marked)]))
+  if (length(missing)) {
+    unresolved <- query[missing, , drop = FALSE]
+    records <- responses[marked[missing], , drop = FALSE]
+    skip <- if (source == "responses") {
+      skippable_coding_aliases(unresolved, reference, context, records, is.na(hits[missing]), "variable_id" %in% names(design))
+    } else rep(FALSE, length(missing))
+    label <- paste0(records$group_id, "/", records$login_name, "/", records$login_code, " - ",
+                    unresolved$booklet_id, "/", unresolved$unit_key)
+    if (any(!skip)) {
+      cli::cli_abort(c("Cannot identify the original unit for {sum(!skip)} row{?s} in {.arg {source}}.",
+                       "x" = "Group/login/code and booklet/alias (up to five): {.val {utils::head(unique(label[!skip]), 5L)}}.",
+                       "i" = "Supply the full unit-level design from {.code get_design(workspace)} and check the login, session code and booklet assignment."))
+    }
+    cli::cli_warn(c("Skipping {length(missing)} response row{?s} with unresolved runtime aliases.",
+                    "i" = "Group/login/code and booklet/alias (up to five): {.val {utils::head(unique(label), 5L)}}.",
+                    "i" = "The group/login is outside the supplied design or its assigned booklet has no variable rows for this empty response."))
   }
   out <- as.character(key)
   out[marked] <- resolved[seq_along(marked)]
   out
+}
+
+# A different code for a known login may represent another restart session.
+skippable_coding_aliases <- function(query, reference, context, records, unit_absent, variable_design) {
+  person <- c("group_id", "login_name")
+  identified <- function(x) !(x$group_id %in% c(NA, "") | x$login_name %in% c(NA, ""))
+  if (!all(person %in% context) || !nrow(reference) || !all(identified(reference))) return(rep(FALSE, nrow(query)))
+  known_person <- identified(query)
+  skip <- known_person & !vctrs::vec_in(query[person], reference[person])
+  if (!variable_design) return(skip)
+
+  # A variable-level design can omit intro units. Require an empty JSON array
+  # and an otherwise matching assignment, including the report's session and state.
+  empty <- which(known_person & !skip & unit_absent & grepl("^\\s*\\[\\s*\\]\\s*$", records$responses) &
+                   ("login_code" %in% context | is.na(records$login_code) | records$login_code == ""))
+  if (length(empty)) {
+    assignment <- c("booklet_id", context)
+    known <- vctrs::vec_unique(reference[assignment])
+    skip[empty] <- !is.na(match_booklet_rows(query[empty, assignment, drop = FALSE], known))
+  }
+  skip
 }
 
 # Look up rows on all supplied keys, first exactly, then only for unresolved IDs.

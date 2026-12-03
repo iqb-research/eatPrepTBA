@@ -128,6 +128,44 @@ test_that("CSV and API runtime unit names are matched as aliases when the origin
   expect_identical(join_design_responses(design, local_codes)$booklet_id_report, c("B", NA_character_))
 })
 
+test_that("unresolved legacy aliases outside the coding design leave assigned scores intact", {
+  answer <- '[{"id":"V1","value":-999,"status":"VALUE_CHANGED"}]'
+  slot <- function(x) as.character(jsonlite::toJSON(list(list(id = "elementCodes", content = x, ts = 1)), auto_unbox = TRUE))
+  csv <- tibble::tibble(groupname = "G", loginname = c("P", "P", "Preview"), code = "C",
+                        bookletname = "THA#form:x", unitname = c("Task", "Intro", "Task"),
+                        originalUnitId = c("U1", "", ""), responses = vapply(c(answer, "[ ]", answer), slot, character(1)),
+                        laststate = '[{"PLAYER":"RUNNING"}]')
+  file <- tempfile(fileext = ".csv")
+  readr::write_delim(csv, file, delim = ";")
+  raw <- read_responses(file, diagnostics = "none")
+  units <- minimal_units()
+  units$coding_scheme <- autocoder_contract_scheme(list(autocoder_contract_variable("v1")))
+  design <- tibble::tibble(group_id = "G", login_name = "P", login_code = "C", booklet_id = "THa", state = "form:x",
+                           unit_key = "U1", unit_alias = "Task", variable_id = "V1",
+                           booklet_no = 1L, testlet_no = 1L, unit_booklet_no = 1L)
+  expect_warning(coded <- code_responses(raw, units, prepare = TRUE, design = design), "G/Preview/C - THA#form:x/Task")
+  expect_identical(coded$login_name, "P")
+  expect_equal(complete_design(coded, units, design)$code_score, 1)
+
+  intro <- raw[raw$unit_alias == "Intro", ]
+  unit_design <- dplyr::bind_rows(design, dplyr::mutate(design, unit_key = "Intro", unit_alias = "Intro"))
+  unit_design$variable_id <- NULL
+  expect_no_warning(coded <- code_responses(raw[raw$login_name == "P", ], units, prepare = TRUE, design = unit_design))
+  expect_equal(coded$code_score, 1)
+  expect_error(code_responses(dplyr::mutate(intro, responses = answer), units, design = design), "Intro")
+  expect_error(code_responses(dplyr::mutate(intro, login_code = "C/session"), units, design = design), "Intro")
+  expect_error(code_responses(dplyr::mutate(intro, booklet_id = "THA#form:y"), units, design = design), "Intro")
+  expect_error(code_responses(dplyr::mutate(intro, login_name = "", responses = answer), units, design = design), "Intro")
+  incomplete_person <- dplyr::mutate(design, group_id = "")
+  expect_error(code_responses(dplyr::mutate(intro, responses = answer), units, design = incomplete_person), "Intro")
+
+  # A matched empty response still goes through its coding scheme and manual override.
+  empty_task <- dplyr::mutate(intro, unit_key = "Task", unit_alias = "Task")
+  manual <- dplyr::mutate(dplyr::select(empty_task, group_id, login_name, login_code, booklet_id),
+                          unit_key = "U1", variable_id = "V1", code_id = 1L)
+  expect_equal(code_responses(empty_task, units, prepare = TRUE, codes_manual = manual, design = design)$code_score, 1)
+})
+
 test_that("read_system_checks unnests JSON response content from semicolon CSV", {
   file <- tempfile(fileext = ".csv")
   response_content <- jsonlite::toJSON(

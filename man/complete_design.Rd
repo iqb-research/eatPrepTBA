@@ -52,6 +52,9 @@ Booklet matching ignores letter case in the base ID and compares the state
 suffix literally. A separate design \code{state} supplies the suffix when the ID
 has none. The result retains the design's original \code{booklet_id}.
 Empty and missing login codes match when \code{login_code} is a person identifier.
+The selected identifiers must distinguish the people in the data. Each coded
+response must match at most one assigned design row. A
+\code{run-hot-restart} assignment needs the full report login code for each session.
 
 Only variables explicitly linked to items in \code{items_list} (or \code{item_metadata}
 when \code{items_list} is absent), and their direct and indirect source variables,
