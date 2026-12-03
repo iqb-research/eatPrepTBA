@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">eatPrepTBA</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9051</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9052</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,6 +40,16 @@
 
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.9.8.9052" id="eatpreptba-0989052-2026-12-03">eatPrepTBA 0.9.8.9052 [2026-12-03]<a class="anchor" aria-label="anchor" href="#eatpreptba-0989052-2026-12-03"></a></h2>
+<div class="section level3">
+<h3 id="bug-fixes-0-9-8-9052">bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-0-9-8-9052"></a></h3>
+<ul><li>
+<code><a href="../reference/get_units.html">get_units()</a></code> keeps each vocabulary ID paired with its own text in <code>items_profiles</code>, including items with multiple secondary educational standards. It preserves numbered display texts from older Studio metadata when the <code>valueAsText</code> entries can be matched to the selected IDs. Blank display texts fall back to the text stored with the selected vocabulary entry.</li>
+<li>
+<code><a href="../reference/get_units.html">get_units()</a></code> resolves numbers for educational standards by ID from the public IQB vocabularies, including Studio metadata without <code>valueAsText</code>. <code><a href="../reference/add_metadata.html">add_metadata()</a></code> retains a numbered Studio text when the matching vocabulary label has no number.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.9.8.9051" id="eatpreptba-0989051-2026-12-01">eatPrepTBA 0.9.8.9051 [2026-12-01]<a class="anchor" aria-label="anchor" href="#eatpreptba-0989051-2026-12-01"></a></h2>
 <div class="section level3">

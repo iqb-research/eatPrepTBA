@@ -18,7 +18,11 @@ omitted value lists are handled like empty lists. VariableInfo 2 has no
 page field, so `variable_page` is `NA` for those records. When unit
 definitions are retrieved,
 [`add_coding_scheme()`](https://iqb-research.github.io/eatPrepTBA/reference/add_coding_scheme.md)
-uses the extracted locations in preference to legacy page fields.
+uses the extracted locations in preference to legacy page fields. For
+Studio educational standards, numbers in `unit_profiles` and
+`items_profiles` are resolved by ID from the public IQB vocabularies
+when available. Each needed vocabulary is fetched once per call. Saved
+texts are retained if a number cannot be resolved.
 
 ## Usage
 

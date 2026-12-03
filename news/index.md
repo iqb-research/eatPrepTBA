@@ -1,5 +1,23 @@
 # Changelog
 
+## eatPrepTBA 0.9.8.9052 \[2026-12-03\]
+
+### bug fixes
+
+- [`get_units()`](https://iqb-research.github.io/eatPrepTBA/reference/get_units.md)
+  keeps each vocabulary ID paired with its own text in `items_profiles`,
+  including items with multiple secondary educational standards. It
+  preserves numbered display texts from older Studio metadata when the
+  `valueAsText` entries can be matched to the selected IDs. Blank
+  display texts fall back to the text stored with the selected
+  vocabulary entry.
+- [`get_units()`](https://iqb-research.github.io/eatPrepTBA/reference/get_units.md)
+  resolves numbers for educational standards by ID from the public IQB
+  vocabularies, including Studio metadata without `valueAsText`.
+  [`add_metadata()`](https://iqb-research.github.io/eatPrepTBA/reference/add_metadata.md)
+  retains a numbered Studio text when the matching vocabulary label has
+  no number.
+
 ## eatPrepTBA 0.9.8.9051 \[2026-12-01\]
 
 ### bug fixes
