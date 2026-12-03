@@ -92,6 +92,10 @@ setMethod("get_responses",
               }
 
               n_before_filter <- nrow(responses_raw)
+              if (!is.null(units_filter_off) && "unitname" %in% names(responses_raw)) {
+                responses_raw <- responses_raw[!responses_raw$unitname %in% units_filter_off, ]
+              }
+              responses_raw <- response_unit_keys(responses_raw)
               responses_raw <- filter_response_units(responses_raw, units_filter_off)
               announce_response_unit_filter(
                 n_before_filter,
@@ -111,7 +115,6 @@ setMethod("get_responses",
               )
 
               responses_raw %>%
-                response_unit_keys() %>%
                 dplyr::select(
                   dplyr::any_of(c(
                     group_id = "groupname",
@@ -130,9 +133,10 @@ setMethod("get_responses",
                 dplyr::group_by(
                   dplyr::across(dplyr::any_of(c("group_id", "login_name",
                                                 "login_code", "booklet_id",
-                                                "unit_key", "unit_alias", "unit_key_is_alias")))
+                                                "unit_key", "unit_alias")))
                 ) %>%
                 dplyr::summarise(
+                  dplyr::across(dplyr::any_of("unit_key_is_alias"), all),
                   responses_nest = list(purrr::list_flatten(responses_nest)),
                   laststate_nest = list(laststate_nest),
                   .groups = "drop"

@@ -48,6 +48,11 @@ only part of a unit; variables absent from the unit metadata receive \code{NA}.
 This function automatically completes missings for coded responses.
 }
 \details{
+Booklet matching ignores letter case in the base ID and compares the state
+suffix literally. A separate design \code{state} supplies the suffix when the ID
+has none. The result retains the design's original \code{booklet_id}.
+Empty and missing login codes match when \code{login_code} is a person identifier.
+
 Only variables explicitly linked to items in \code{items_list} (or \code{item_metadata}
 when \code{items_list} is absent), and their direct and indirect source variables,
 can establish the not-reached boundary. Own scores and variable names do not

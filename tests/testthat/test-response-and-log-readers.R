@@ -90,9 +90,39 @@ test_that("CSV and API runtime unit names are matched as aliases when the origin
   expect_error(join_design_responses(duplicate_alias, old), "Multiple reference rows")
   saved <- dplyr::select(old, -unit_alias, -unit_key_is_alias)
   expect_error(join_design_responses(design, saved), "Re-import")
-  units <- dplyr::mutate(minimal_units(), unit_key = "U2")
-  local_codes <- code_responses(raw, units, prepare = TRUE)
-  expect_error(join_design_responses(design, local_codes), "before calling")
+  expect_error(code_responses(raw, minimal_units(), prepare = TRUE), "design")
+
+  # The other unit's original ID equals the runtime name in the legacy CSV.
+  # Only the assigned unit's scheme and manual code may supply its score.
+  units <- minimal_units()
+  units$coding_scheme <- autocoder_contract_scheme(list(autocoder_contract_variable("v1")))
+  other <- dplyr::mutate(units, unit_key = "U2", unit_id = 20L,
+                         coding_scheme = autocoder_contract_scheme(list(autocoder_contract_variable("v2"))))
+  other$unit_codes[[1]]$variable_id <- other$unit_variables[[1]]$variable_id <- "V2"
+  other$items_list[[1]]$variable_id <- "V2"
+  units <- dplyr::bind_rows(units, other)
+  design <- dplyr::mutate(design, variable_id = c("V1", "V2"), group_id = "G",
+                          login_code = "C", booklet_no = 1L, testlet_no = 1L, unit_booklet_no = 1:2)
+  manual <- dplyr::mutate(dplyr::select(raw, group_id, login_name, login_code, booklet_id),
+                          unit_key = "U1", variable_id = "V1", code_id = 1L)
+  local_codes <- code_responses(raw, units, prepare = TRUE, codes_manual = manual, design = design)
+  expect_identical(local_codes$unit_key, "U1")
+  out <- complete_design(local_codes, units, design)
+  expect_equal(out$code_id, c(1, -96))
+  expect_equal(out$code_score, c(1, NA_real_))
+  manual$unit_key <- manual$unit_alias <- "U2"
+  manual$unit_key_is_alias <- TRUE
+  expect_equal(code_responses(raw, units, prepare = TRUE, codes_manual = manual, design = design)$code_score, 1)
+
+  # Previously saved local results can already contain output from the wrong scheme.
+  saved_raw <- dplyr::select(raw, -unit_key_is_alias)
+  wrong <- code_responses(saved_raw, other, prepare = TRUE)
+  expect_identical(wrong$variable_id, "V2")
+  expect_error(complete_design(wrong, units, design), "(?i)alias|original unit|re-import")
+  mixed_cache <- dplyr::mutate(saved_raw, unit_key_is_alias = NA)
+  expect_error(complete_design(code_responses(mixed_cache, other, prepare = TRUE), units, design),
+               "(?i)alias|original unit|re-import")
+
   raw$unit_key <- "U1"
   local_codes <- code_responses(raw, minimal_units(), prepare = TRUE)
   expect_identical(join_design_responses(design, local_codes)$booklet_id_report, c("B", NA_character_))
@@ -250,4 +280,57 @@ test_that("unnest helpers handle legacy response shapes and duplicated last stat
   expect_equal(eatPrepTBA:::unnest_responses(latest_response)$content, "new")
   expect_equal(eatPrepTBA:::unnest_laststate(laststate)$PLAYER, "RUNNING")
   expect_equal(eatPrepTBA:::update_laststate("RESPONSE_PROGRESS", c("none", "complete")), "complete")
+})
+
+test_that("CSV and API keep the latest response and other slots across a missing original ID", {
+  first <- '[{"id":"V1","value":"A","status":"VALUE_CHANGED"}]'
+  latest <- '[{"id":"V1","value":"B","status":"VALUE_CHANGED"}]'
+  early <- list(groupname = "G", loginname = "L", code = "C", bookletname = "B",
+                unitname = "Alias", originalUnitId = "U1", laststate = '[{"PLAYER":"RUNNING"}]',
+                responses = list(list(id = "elementCodes", content = first, ts = 1),
+                                 list(id = "stateVariableCodes", content = "[]", ts = 1)))
+  late <- early
+  late$originalUnitId <- ""
+  late$responses <- list(list(id = "elementCodes", content = latest, ts = 2))
+  history <- list(late, early)
+  file <- tempfile(fileext = ".csv")
+  csv <- dplyr::bind_rows(lapply(history, function(row) {
+    row$responses <- as.character(jsonlite::toJSON(row$responses, auto_unbox = TRUE))
+    tibble::as_tibble_row(row)
+  }))
+  readr::write_delim(csv, file, delim = ";")
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) req,
+    resp_body_json = function(...) history,
+    .package = "httr2"
+  )
+
+  api <- get_responses(fake_testcenter_workspace(), groups = "G", diagnostics = "none")
+  design <- tibble::tibble(group_id = "G", login_name = "L", login_code = "C", booklet_id = "B",
+                           unit_key = "U1", unit_alias = "Alias", variable_id = "V1",
+                           booklet_no = 1L, testlet_no = 1L, unit_booklet_no = 1L)
+  for (out in list(api, read_responses(file, diagnostics = "none"))) {
+    expect_identical(out$unit_key, "U1")
+    expect_identical(out$responses, latest)
+    expect_identical(out$state_variables, "[]")
+    units <- minimal_units()
+    result <- complete_design(code_responses(out, units, prepare = TRUE), units, design)
+    expect_identical(result$value, "B")
+  }
+  expect_equal(nrow(get_responses(fake_testcenter_workspace(), groups = "G",
+                                  diagnostics = "none", units_filter_off = "U1")), 0L)
+  conflict <- early
+  conflict$originalUnitId <- "U2"
+  history <- c(history, list(conflict))
+  expect_equal(nrow(get_responses(fake_testcenter_workspace(), groups = "G",
+                                  diagnostics = "none", units_filter_off = "Alias")), 0L)
+})
+
+test_that("a missing original ID uses only a unique observation in the same response history", {
+  input <- tibble::tibble(file = c("a", "a", "b", "a"), loginname = c("L", "L", "L", "other"),
+                          unitname = "unit", originalUnitId = c("unit", "", "", ""))
+  resolved <- response_unit_keys(input)
+  expect_identical(resolved$unit_key_is_alias, c(FALSE, FALSE, TRUE, TRUE))
+  conflict <- dplyr::mutate(input[1, ], originalUnitId = "otherUnit")
+  expect_error(response_unit_keys(dplyr::bind_rows(input, conflict)), "Multiple original unit IDs.*unit")
 })

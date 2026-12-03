@@ -28,8 +28,8 @@ identifiers \code{group_id}, \code{login_name}, \code{login_code} and \code{unit
 An omitted unit alias denotes the unit key, as in Testcenter.
 Reports without an original unit ID are matched on their runtime alias.
 Re-import older prepared data when their unit keys could identify different
-units by ID and alias. For local coding, resolve aliases to original unit
-IDs before calling \code{code_responses()} to select the correct coding scheme.
+units by ID and alias. For local coding, use \code{code_responses(..., design = design)}
+to resolve aliases before selecting the coding scheme.
 At least one login identifier must be shared. Empty and missing login codes
 compare as equal. For \code{run-hot-restart}, the design
 must identify each observed session by its full report login code.

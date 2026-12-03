@@ -126,6 +126,32 @@ test_that("a variable-level key is required on both inputs", {
   expect_error(join_design_responses(design, unit_level), "variable_id")
 })
 
+test_that("alias checks identify the unit before matching any coded variables", {
+  design <- tibble::tibble(login_name = "L", booklet_id = c("THa", "THa", "Other"),
+                           state = c("form:a", "form:a", NA_character_),
+                           unit_key = c("U1", "U2", "U2"), unit_alias = c("U2", "U3", "U2"),
+                           variable_id = c("V1", "V2", "V2"))
+  report <- tibble::tibble(login_name = "L", booklet_id = "THA#form:a", unit_key = "U2",
+                           unit_alias = "U2", unit_key_is_alias = TRUE, variable_id = "V2",
+                           coding_from_not_reached = FALSE, value = 1L)
+  expect_error(join_design_responses(design, report), "before calling")
+  old <- dplyr::select(report, -unit_key_is_alias)
+  expect_error(join_design_responses(design, old), "Re-import")
+  expect_error(join_design_responses(design, dplyr::select(old, -unit_alias)), "Re-import")
+
+  old$booklet_id <- "Other"
+  expect_identical(join_design_responses(design, old)$value, c(NA_integer_, NA_integer_, 1L))
+  raw <- dplyr::select(report, -coding_from_not_reached)
+  raw$variable_id <- "V1"
+  expect_identical(suppressMessages(join_design_responses(design, raw))$value,
+                   c(1L, NA_integer_, NA_integer_))
+  expect_error(join_design_responses(dplyr::select(design, -unit_alias), raw), "unit_alias")
+  incomplete <- dplyr::mutate(design[1, ], unit_key = NA_character_)
+  expect_identical(join_design_responses(incomplete, raw)$value, NA_integer_)
+  design$unit_alias[2] <- "U2"
+  expect_error(join_design_responses(design, raw), "Multiple reference rows")
+})
+
 test_that("XML state assignments match Testcenter's serialized report suffixes", {
   design <- tibble::tibble(
     login_name = "P1", unit_key = "U", variable_id = "V", booklet_id = "TH01a",

@@ -52,9 +52,10 @@ read_responses <- function(files,
       dplyr::across(dplyr::any_of(c("file",
                                     "group_id", "login_name",
                                     "login_code", "booklet_id",
-                                    "unit_key", "unit_alias", "unit_key_is_alias")))
+                                    "unit_key", "unit_alias")))
     ) %>%
     dplyr::summarise(
+      dplyr::across(dplyr::any_of("unit_key_is_alias"), all),
       responses_nest = list(responses_nest),
       laststate_nest = list(laststate_nest)
     ) %>%

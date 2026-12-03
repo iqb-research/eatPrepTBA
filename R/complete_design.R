@@ -18,6 +18,11 @@
 #' This function automatically completes missings for coded responses.
 #'
 #' @details
+#' Booklet matching ignores letter case in the base ID and compares the state
+#' suffix literally. A separate design `state` supplies the suffix when the ID
+#' has none. The result retains the design's original `booklet_id`.
+#' Empty and missing login codes match when `login_code` is a person identifier.
+#'
 #' Only variables explicitly linked to items in `items_list` (or `item_metadata`
 #' when `items_list` is absent), and their direct and indirect source variables,
 #' can establish the not-reached boundary. Own scores and variable names do not
@@ -103,6 +108,8 @@ complete_design <- function(coded,
   checkmate::assert_tibble(coded)
   coded_cols <- c(identifiers, "unit_key", "unit_alias", "variable_id", "booklet_id", "code_status", "value", "code_id", "code_type", "code_score")
   assert_cols(coded, coded_cols, "coded")
+  # A score computed with another unit's scheme must be recoded from its source.
+  resolve_response_unit_keys(coded, design, coded = TRUE)
   has_nr_provenance <- "coding_from_not_reached" %in% names(coded)
   if (has_nr_provenance) {
     checkmate::assert_logical(coded$coding_from_not_reached, any.missing = TRUE)
@@ -189,14 +196,22 @@ complete_design <- function(coded,
   )
 
   # Merge codes and design
+  design$booklet_merge <- booklet_case_key(
+    design_booklet_id(design$booklet_id, design[["state"]]), stringr::str_to_upper
+  )
+  original_login_code <- character()
+  if ("login_code" %in% identifiers && ("" %in% design$login_code || "" %in% coded$login_code)) {
+    # Use one person key for joining and missing classification, then restore the design code.
+    original_login_code <- utils::tail(make.unique(c(names(design), names(coded), ".design_login_code")), 1L)
+    design[[original_login_code]] <- design$login_code
+    design$login_code <- dplyr::na_if(as.character(design$login_code), "")
+    coded$login_code <- dplyr::na_if(as.character(coded$login_code), "")
+  }
   design_coded <-
     design %>%
     dplyr::select(-dplyr::any_of(c("variable_position", "coding_from_not_reached"))) %>%
-    dplyr::mutate(
-      booklet_merge = stringr::str_to_upper(booklet_id)
-    ) %>%
     dplyr::left_join(
-      coded %>% dplyr::mutate(booklet_merge = stringr::str_to_upper(booklet_id)) %>%
+      coded %>% dplyr::mutate(booklet_merge = booklet_case_key(booklet_id, stringr::str_to_upper)) %>%
         dplyr::select(-booklet_id, -dplyr::any_of("variable_position")),
       by = dplyr::join_by(!!! c(identifiers, "booklet_merge", "unit_key", "unit_alias", "variable_id"))
     ) %>%
@@ -294,7 +309,7 @@ complete_design <- function(coded,
     ) %>%
     dplyr::ungroup()
 
-  design_missings %>%
+  out <- design_missings %>%
     dplyr::left_join(
       not_reached_cases,
       by = dplyr::join_by(!!! identifiers, "booklet_merge", "booklet_no", "testlet_no", "unit_booklet_no", "unit_key", "unit_alias")
@@ -344,6 +359,11 @@ complete_design <- function(coded,
       ))
     ) %>%
     dplyr::rename(variable_position = ".completion_position")
+  if (length(original_login_code)) {
+    out$login_code <- out[[original_login_code]]
+    out[[original_login_code]] <- NULL
+  }
+  out
 }
 
 # Static ordering of one unit; no response values or person-specific data enter.

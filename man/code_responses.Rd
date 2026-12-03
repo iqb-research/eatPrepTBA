@@ -10,7 +10,8 @@ code_responses(
   prepare = FALSE,
   overwrite = FALSE,
   codes_manual = NULL,
-  missings = NULL
+  missings = NULL,
+  design = NULL
 )
 }
 \arguments{
@@ -25,6 +26,10 @@ code_responses(
 \item{codes_manual}{Data frame (optional). Data frame holding the manual codes. Defaults to \code{NULL} and does only automatic coding.}
 
 \item{missings}{Data frame (optional). Provide missing meta data with \code{code_id}, \code{code_status}, \code{code_score}, and \code{code_type}. Defaults to \code{NULL} and uses default scheme.}
+
+\item{design}{Optional assignment table from \code{\link[=get_design]{get_design()}}. Supply it for
+legacy reports that contain only runtime unit aliases. The design identifies
+the original unit before its coding scheme is selected.}
 }
 \value{
 A tibble, including logical \code{coding_from_not_reached}.
@@ -39,7 +44,8 @@ classify against the full test design.
 }
 \details{
 Manual codes are matched to response rows using \code{group_id}, \code{login_code},
-\code{login_name}, \code{booklet_id}, and \code{unit_key}. A warning reports manual records
+\code{login_name}, \code{booklet_id}, and the original \code{unit_key}. Manual records carrying
+the reader's \code{unit_key_is_alias} flag use the same design lookup. A warning reports manual records
 without a matching response row with a nonmissing payload. If none match,
 the warning also reports how many records would match the other four keys
 when each key is omitted in turn. This diagnostic does not change the keys

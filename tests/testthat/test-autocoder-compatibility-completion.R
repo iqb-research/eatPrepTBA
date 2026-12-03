@@ -104,6 +104,39 @@ test_that("partial-credit derivations retain their results through completion", 
   }
 })
 
+test_that("completion preserves scores and missings for separate booklet states", {
+  units <- minimal_units()
+  units$coding_scheme <- autocoder_contract_scheme(list(autocoder_contract_variable("v1")))
+  design <- tibble::tibble(
+    group_id = "G", login_name = "L", login_code = c(NA, NA, ""), booklet_id = "Th01a",
+    state = c(NA, "form:a", "form:A"), booklet_no = 1:3, testlet_no = 1L,
+    unit_key = "U1", unit_alias = "Alias1", unit_booklet_no = 1L, variable_id = "V1"
+  )
+  responses <- tibble::tibble(
+    group_id = "G", login_name = "L", login_code = "",
+    booklet_id = c("TH01A", "TH01A#form:a"), unit_key = "Alias1", unit_alias = "Alias1",
+    unit_key_is_alias = TRUE,
+    responses = c('[{"id":"V1","value":-999,"status":"VALUE_CHANGED"}]',
+                  '[{"id":"V1","value":0,"status":"VALUE_CHANGED"}]')
+  )
+  coded <- suppressMessages(code_responses(responses, units, prepare = TRUE, design = design))
+  out <- suppressMessages(complete_design(coded, units, design))
+  expect_identical(out$booklet_id, design$booklet_id)
+  expect_identical(out$state, design$state)
+  expect_identical(out$login_code, design$login_code)
+  expect_true(all(out$id_used))
+  expect_equal(out$code_id, c(1, 0, -96))
+  expect_equal(out$code_score, c(1, 0, NA))
+  expect_identical(out$code_status, c("CODING_COMPLETE", "CODING_COMPLETE", NA_character_))
+
+  coded$login_code <- NA_character_
+  design$login_code <- ""
+  only_variant <- suppressMessages(complete_design(coded[2, ], units, design[2, ]))
+  expect_identical(only_variant$login_code, "")
+  expect_equal(only_variant$code_id, 0)
+  expect_equal(only_variant$code_score, 0)
+})
+
 test_that("whole calls without numeric codes remain preparable and completable", {
   cases <- list(
     displayed = list(status = rep("DISPLAYED", 2L), value = list(NULL, NULL),

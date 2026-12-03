@@ -6,6 +6,9 @@
 #' @param codes_manual Data frame (optional). Data frame holding the manual codes. Defaults to `NULL` and does only automatic coding.
 #' @param overwrite Logical. Should column `unit_codes` be overwritten if they exist on `units`. Defaults to `FALSE`, i.e., `unit_codes` will be used if they were added to `units` beforehand by applying `add_coding_schemes()`.
 #' @param missings Data frame (optional). Provide missing meta data with `code_id`, `code_status`, `code_score`, and `code_type`. Defaults to `NULL` and uses default scheme.
+#' @param design Optional assignment table from [get_design()]. Supply it for
+#'   legacy reports that contain only runtime unit aliases. The design identifies
+#'   the original unit before its coding scheme is selected.
 #'
 #' @description
 #' This function automatically codes responses by using the `eatAutoCode`
@@ -17,7 +20,8 @@
 #'
 #' @details
 #' Manual codes are matched to response rows using `group_id`, `login_code`,
-#' `login_name`, `booklet_id`, and `unit_key`. A warning reports manual records
+#' `login_name`, `booklet_id`, and the original `unit_key`. Manual records carrying
+#' the reader's `unit_key_is_alias` flag use the same design lookup. A warning reports manual records
 #' without a matching response row with a nonmissing payload. If none match,
 #' the warning also reports how many records would match the other four keys
 #' when each key is omitted in turn. This diagnostic does not change the keys
@@ -44,7 +48,8 @@ code_responses <- function(responses,
                            prepare = FALSE,
                            overwrite = FALSE,
                            codes_manual = NULL,
-                           missings = NULL
+                           missings = NULL,
+                           design = NULL
 ) {
   cli_setting()
   # input validation
@@ -52,6 +57,8 @@ code_responses <- function(responses,
   checkmate::assert_data_frame(responses)
   responses <- tibble::as_tibble(responses)
   assert_cols(responses, responses_cols, "responses")
+  checkmate::assert_data_frame(design, null.ok = TRUE)
+  if (!is.null(design)) assert_cols(design, c("booklet_id", "unit_key"), "design")
   units_cols <- c("ws_id", "ws_label", "unit_key", "unit_id", "unit_label", "coding_scheme", "unit_variables")
   checkmate::assert_logical(prepare, len = 1)
   checkmate::assert_logical(overwrite, len = 1)
@@ -118,6 +125,16 @@ code_responses <- function(responses,
   checkmate::assert_data_frame(units)
   units <- tibble::as_tibble(units)
   assert_cols(units, units_cols, "units")
+
+  responses_codable$unit_key <- resolve_response_unit_keys(responses_codable, design, coded = FALSE, require_match = TRUE)
+  if ("unit_key_is_alias" %in% names(responses_codable)) {
+    responses_codable$unit_key_is_alias[which(responses_codable$unit_key_is_alias)] <- FALSE
+  }
+  if (any(codes_manual[["unit_key_is_alias"]] %in% TRUE)) {
+    # Unmarked manual records use the original unit ID.
+    codes_manual$unit_key_is_alias <- codes_manual$unit_key_is_alias %in% TRUE
+    codes_manual$unit_key <- resolve_response_unit_keys(codes_manual, design, coded = FALSE, require_match = TRUE)
+  }
 
   units_prep <-
     units %>%
