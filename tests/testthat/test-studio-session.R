@@ -103,7 +103,11 @@ test_that("Studio logout uses the access token and removes the matching cached s
   state$access_token <- studio_session_token(sid, issued_at = 2L)
   login <- login_studio(url, app_version = version)
 
-  expect_identical(withVisible(logout_studio(login)), list(value = TRUE, visible = FALSE))
+  expect_message(
+    result <- withVisible(logout_studio(login)),
+    "IQB Studio logout was successful.", fixed = TRUE
+  )
+  expect_identical(result, list(value = TRUE, visible = FALSE))
   requests <- studio_session_requests(state, "logout")
   expect_length(requests, 1L)
   request <- requests[[1]]

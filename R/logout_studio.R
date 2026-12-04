@@ -63,5 +63,6 @@ logout_studio <- function(login) {
     rm(list = session_key, envir = studio_session_ids)
   }
 
+  cli::cli_alert_success("IQB Studio logout was successful.")
   invisible(TRUE)
 }

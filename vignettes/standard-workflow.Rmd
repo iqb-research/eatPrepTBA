@@ -158,6 +158,14 @@ design <- get_design(testcenter, units = units, mode = "run-hot-return")
 `mode` muss zum Anmeldemodus der Erhebung passen. `units` muss alle relevanten
 Aufgaben enthalten; Antworten und Design müssen dieselbe Erhebung abdecken.
 
+Melde dich nach dem letzten Studio-Zugriff mit
+[`logout_studio()`](../reference/logout_studio.html) ab. Die weitere Auswertung
+verwendet die bereits geladenen Daten.
+
+```{r studio-logout, eval=FALSE}
+logout_studio(studio_login)
+```
+
 ## 3. Automatisch kodieren und Ergebnis prüfen
 
 [`code_responses()`](../reference/code_responses.html) vergibt anhand des
