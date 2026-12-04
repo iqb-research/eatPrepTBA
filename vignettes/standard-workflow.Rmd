@@ -61,6 +61,12 @@ studio <- access_workspace(studio_login, ws_id = 123)
 units <- get_units(studio, metadata = TRUE, unit_definition = TRUE)
 units <- add_coding_scheme(units)
 ```
+Melde dich nach dem letzten Studio-Zugriff mit
+[`logout_studio()`](../reference/logout_studio.html) ab. 
+
+```{r studio-logout, eval=FALSE}
+logout_studio(studio_login)
+```
 
 ## 2. Testcenter: Antworten und Design bereitstellen
 
@@ -157,14 +163,6 @@ design <- get_design(testcenter, units = units, mode = "run-hot-return")
 
 `mode` muss zum Anmeldemodus der Erhebung passen. `units` muss alle relevanten
 Aufgaben enthalten; Antworten und Design müssen dieselbe Erhebung abdecken.
-
-Melde dich nach dem letzten Studio-Zugriff mit
-[`logout_studio()`](../reference/logout_studio.html) ab. Die weitere Auswertung
-verwendet die bereits geladenen Daten.
-
-```{r studio-logout, eval=FALSE}
-logout_studio(studio_login)
-```
 
 ## 3. Automatisch kodieren und Ergebnis prüfen
 
