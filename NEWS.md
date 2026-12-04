@@ -1,4 +1,4 @@
-# eatPrepTBA (development version)
+# eatPrepTBA 0.9.8.9053 [2026-12-04]
 
 ## new features
 
