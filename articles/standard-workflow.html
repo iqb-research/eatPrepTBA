@@ -231,6 +231,10 @@ zwischen Ableitungen und ihren Quellen stehen im Kodierschema.</p>
 <p><code>mode</code> muss zum Anmeldemodus der Erhebung passen.
 <code>units</code> muss alle relevanten Aufgaben enthalten; Antworten
 und Design müssen dieselbe Erhebung abdecken.</p>
+<p>Melde dich nach dem letzten Studio-Zugriff mit <a href="../reference/logout_studio.html"><code>logout_studio()</code></a>
+ab. Die weitere Auswertung verwendet die bereits geladenen Daten.</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/logout_studio.html">logout_studio</a></span><span class="op">(</span><span class="va">studio_login</span><span class="op">)</span></span></code></pre></div>
 </div>
 </div>
 <div class="section level2">
@@ -243,7 +247,7 @@ dem <a href="https://github.com/iqb-berlin/responses" class="external-link">IQB-
 <code>prepare = TRUE</code> bereitet das Ergebnis für die weiteren
 Schritte auf. <strong>Die abschließende Missing-Zuweisung folgt erst in
 Abschnitt 5.</strong></p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">coded</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/code_responses.html">code_responses</a></span><span class="op">(</span><span class="va">responses</span>, <span class="va">units</span>, prepare <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/count.html" class="external-link">count</a></span><span class="op">(</span><span class="va">coded</span>, <span class="va">code_status</span>, <span class="va">code_type</span><span class="op">)</span></span></code></pre></div>
 <p>Entscheidend sind die Variablen, die später als Items ausgewertet
@@ -307,7 +311,7 @@ hinterlegt.</strong> Du musst das Objekt <code>missings</code> für die
 Beispielaufrufe nicht anlegen oder übergeben. Auslassungen und ungültige
 Antworten erhalten 0 Punkte, Not reached und Kodierfehler
 <code>NA</code> (keine Punktzahl).</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">missings</span> <span class="op">&lt;-</span> <span class="fu">tibble</span><span class="fu">::</span><span class="fu"><a href="https://tibble.tidyverse.org/reference/tribble.html" class="external-link">tribble</a></span><span class="op">(</span></span>
 <span>  <span class="op">~</span><span class="va">code_id</span>, <span class="op">~</span><span class="va">code_status</span>,   <span class="op">~</span><span class="va">code_score</span>, <span class="op">~</span><span class="va">code_type</span>,</span>
 <span>  <span class="op">-</span><span class="fl">96</span>,     <span class="st">"NOT_REACHED"</span>,  <span class="cn">NA_real_</span>,   <span class="st">"MISSING_NOT_REACHED"</span>,</span>
@@ -338,7 +342,7 @@ weiter mit Abschnitt 5.</strong> Die fertige Tabelle
 und <code>code_id</code>: genau einen Code je zu kodierender Antwort,
 passend zum Kodierschema. <code>code_id</code> enthält den Code, nicht
 die Punktzahl.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Kennungen als Text, code_id als Ganzzahl einlesen</span></span>
 <span><span class="va">codes_manual</span> <span class="op">&lt;-</span> <span class="fu">readr</span><span class="fu">::</span><span class="fu"><a href="https://readr.tidyverse.org/reference/read_delim.html" class="external-link">read_csv</a></span><span class="op">(</span><span class="st">"daten/codes_manual.csv"</span>,</span>
 <span>                              col_types <span class="op">=</span> <span class="fu">readr</span><span class="fu">::</span><span class="fu"><a href="https://readr.tidyverse.org/reference/cols.html" class="external-link">cols</a></span><span class="op">(</span>.default <span class="op">=</span> <span class="st">"c"</span>, code_id <span class="op">=</span> <span class="st">"i"</span><span class="op">)</span><span class="op">)</span></span>
@@ -372,7 +376,7 @@ Bearbeitung folgt.</li>
 Auslassung</strong> wird zu <strong>Auslassung – Antwort – NR</strong>.
 Die erste Auslassung behält 0 Punkte. Ohne Angabe stehen beide Optionen
 auf <code>FALSE</code>.</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">design_coded</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/complete_design.html">complete_design</a></span><span class="op">(</span>coded <span class="op">=</span> <span class="va">coded</span>, units <span class="op">=</span> <span class="va">units</span>, design <span class="op">=</span> <span class="va">design</span>,</span>
 <span>                                recode_omissions_to_not_reached <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>                                preserve_not_reached <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
@@ -412,7 +416,7 @@ Umformen <code>NA</code>.</p>
 zählt die Missingtypen auf <strong>Itemebene</strong>. Vorher ergänzt
 <code><a href="../reference/add_item_id.html">add_item_id()</a></code> die Zuordnung aus den Studio-Metadaten;
 Variablen ohne Item-ID werden nicht mitgezählt.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">design_items</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/add_item_id.html">add_item_id</a></span><span class="op">(</span><span class="va">design_coded</span>, <span class="va">units</span><span class="op">)</span></span>
 <span><span class="va">missing_summary</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/summarise_missings.html">summarise_missings</a></span><span class="op">(</span><span class="va">design_items</span><span class="op">)</span></span>
 <span></span>
@@ -443,7 +447,7 @@ Bei einer anderen Personenkennung nutze beispielsweise
 Bereichen enthält <code>domains</code> die jeweilige Zuordnung (ein
 Bereich je Unit). <a href="../reference/evaluate_psychometrics.html"><code>evaluate_psychometrics()</code></a>
 berechnet die Kennwerte.</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">domains</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/distinct.html" class="external-link">distinct</a></span><span class="op">(</span><span class="va">units</span>, <span class="va">unit_key</span><span class="op">)</span></span>
 <span><span class="va">domains</span><span class="op">$</span><span class="va">domain</span> <span class="op">&lt;-</span> <span class="st">"Lesen"</span></span>
 <span></span>
@@ -474,7 +478,7 @@ und <code>variable_id</code>. Variablen ohne Item-Verknüpfung erhalten
 <code>item_id</code> bleibt dabei eine Zeichenkette: Führende Nullen
 müssen erhalten bleiben und dürfen nicht durch eine Umwandlung in Zahlen
 verloren gehen.</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">item_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/add_item_id.html">add_item_id</a></span><span class="op">(</span><span class="va">analysis_data</span>, <span class="va">units</span><span class="op">)</span></span>
 <span><span class="va">item_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">item_data</span>, <span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">item_id</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p><strong>Optional: fehlende führende Nullen ergänzen.</strong> Falls
@@ -484,12 +488,12 @@ Konvention besteht <code>item_id</code> hier aus genau zwei Ziffern:
 <code>"8"</code> wird zu <code>"08"</code>, <code>"08"</code> und
 <code>"12"</code> bleiben unverändert. Die Prüfung bricht bei anderen
 Formaten ab, damit keine ungültigen IDs entstehen.</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/all.html" class="external-link">all</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"^[0-9]{1,2}$"</span>, <span class="va">item_data</span><span class="op">$</span><span class="va">item_id</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">item_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/mutate.html" class="external-link">mutate</a></span><span class="op">(</span><span class="va">item_data</span>,</span>
 <span>                    item_id <span class="op">=</span> <span class="fu">stringr</span><span class="fu">::</span><span class="fu"><a href="https://stringr.tidyverse.org/reference/str_pad.html" class="external-link">str_pad</a></span><span class="op">(</span><span class="va">item_id</span>, width <span class="op">=</span> <span class="fl">2</span>, pad <span class="op">=</span> <span class="st">"0"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p>Anschließend die Itemnamen bilden und ins weite Format umformen:</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">item_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/mutate.html" class="external-link">mutate</a></span><span class="op">(</span><span class="va">item_data</span>, item <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="va">unit_key</span>, <span class="st">"__"</span>, <span class="va">item_id</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">scaling_data</span> <span class="op">&lt;-</span> <span class="va">item_data</span> <span class="op">|&gt;</span></span>
