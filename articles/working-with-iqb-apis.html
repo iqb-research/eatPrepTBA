@@ -24,7 +24,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">eatPrepTBA</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9052</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9053</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -185,16 +185,38 @@ the token appears in the form
 is passed with <code>req_headers()</code>. In eatPrepTBA, <a href="../reference/login_studio.html"><code>login_studio()</code></a>
 returns a <code>LoginStudio</code> object whose request function uses
 the token for later requests; users do not need to copy it manually.</p>
-<p>Set <code>app_version</code> once to the version shown by your Studio
-instance. It is not detected automatically. For manual requests, the
-version is also visible in the browser’s <code>App-Version</code>
-request header. The example assumes an instance upgraded to
-<code>21.0.0</code>; use the current version of your instance, including
-any beta suffix. Studio requires an exact match and rejects other
-versions with HTTP 521.</p>
+<p><code><a href="../reference/login_studio.html">login_studio()</a></code> detects the Studio version when
+<code>app_version</code> is omitted. For manual requests, the version is
+visible in the browser’s <code>App-Version</code> request header. The
+example uses <code>21.0.0</code>. Use the exact version of your
+instance, including any prerelease suffix. Studio rejects a mismatch
+with HTTP 521.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">app_version</span> <span class="op">&lt;-</span> <span class="st">"21.0.0"</span></span>
 <span><span class="va">login</span> <span class="op">&lt;-</span> <span class="fu">eatPrepTBA</span><span class="fu">::</span><span class="fu"><a href="../reference/login_studio.html">login_studio</a></span><span class="op">(</span>app_version <span class="op">=</span> <span class="va">app_version</span><span class="op">)</span></span></code></pre></div>
+<div class="section level3">
+<h3 id="closing-a-studio-session">Closing a Studio session<a class="anchor" aria-label="anchor" href="#closing-a-studio-session"></a>
+</h3>
+<p>On Studio Lite 21.0.0 or later, <code><a href="../reference/login_studio.html">login_studio()</a></code> remembers
+the session ID in R process memory for each Studio instance and account.
+Studio can resume the open session the next time you log in from that
+process. <code><a href="../reference/logout_studio.html">logout_studio()</a></code> closes the session using its
+current access token. <a href="../reference/logout_studio.html">Function
+reference</a></p>
+<p>In a function, register the logout with <code><a href="https://rdrr.io/r/base/on.exit.html" class="external-link">on.exit()</a></code> to try
+to close the session when the function returns or an error interrupts
+it.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">list_studio_units</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">workspace_id</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">login</span> <span class="op">&lt;-</span> <span class="fu">eatPrepTBA</span><span class="fu">::</span><span class="fu"><a href="../reference/login_studio.html">login_studio</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/on.exit.html" class="external-link">on.exit</a></span><span class="op">(</span><span class="fu">eatPrepTBA</span><span class="fu">::</span><span class="fu"><a href="../reference/logout_studio.html">logout_studio</a></span><span class="op">(</span><span class="va">login</span><span class="op">)</span>, add <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span>  <span class="va">workspace</span> <span class="op">&lt;-</span> <span class="fu">eatPrepTBA</span><span class="fu">::</span><span class="fu"><a href="../reference/access_workspace.html">access_workspace</a></span><span class="op">(</span><span class="va">login</span>, ws_id <span class="op">=</span> <span class="va">workspace_id</span><span class="op">)</span></span>
+<span>  <span class="fu">eatPrepTBA</span><span class="fu">::</span><span class="fu"><a href="../reference/list_units.html">list_units</a></span><span class="op">(</span><span class="va">workspace</span><span class="op">)</span></span>
+<span><span class="op">}</span></span></code></pre></div>
+<p>If the access token has expired, log in again from the same R process
+and use the new login object to close the resumed session.
+<code><a href="../reference/login_studio.html">login_studio()</a></code> discards the refresh token after login.</p>
+</div>
 </div>
 <div class="section level2">
 <h2 id="a-simple-get-request-with-httr2">A simple GET request with httr2<a class="anchor" aria-label="anchor" href="#a-simple-get-request-with-httr2"></a>
@@ -202,7 +224,7 @@ versions with HTTP 521.</p>
 <p>The following example shows the basic structure of a request to the
 IQB Studio API. It retrieves the list of units from one workspace (in
 this case, workspace 1300).</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">httr2_result</span> <span class="op">&lt;-</span> <span class="fu">httr2</span><span class="fu">::</span><span class="fu"><a href="https://httr2.r-lib.org/reference/request.html" class="external-link">request</a></span><span class="op">(</span><span class="st">"https://www.iqb-studio.de/api/"</span><span class="op">)</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span></span>
 <span>  <span class="fu">httr2</span><span class="fu">::</span><span class="fu"><a href="https://httr2.r-lib.org/reference/req_url.html" class="external-link">req_url_path_append</a></span><span class="op">(</span><span class="st">"workspaces"</span>, <span class="fl">1300</span>, <span class="st">"units"</span><span class="op">)</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span></span>
 <span>  <span class="fu">httr2</span><span class="fu">::</span><span class="fu"><a href="https://httr2.r-lib.org/reference/req_url.html" class="external-link">req_url_query</a></span><span class="op">(</span>targetWorkspaceId <span class="op">=</span> <span class="fl">1300</span>,</span>
@@ -228,7 +250,7 @@ name, metadata, variables, timestamps, and information about
 comments.</p>
 <div class="side-by-side">
 <div>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">httr2_result</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span></span>
 <span><span class="co">#&gt; [[1]]</span></span>
 <span><span class="co">#&gt; [[1]]$metadata</span></span>
@@ -292,7 +314,7 @@ comments.</p>
 <p>eatPrepTBA transforms these nested lists into data frames or tibbles,
 so that the results are less nested, more consistent, and easier to use
 with common R workflows.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">httr2_result</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span></span>
 <span>  <span class="fu">purrr</span><span class="fu">::</span><span class="fu"><a href="https://purrr.tidyverse.org/reference/list_transpose.html" class="external-link">list_transpose</a></span><span class="op">(</span><span class="op">)</span> <span class="op"><a href="../reference/pipe.html">%&gt;%</a></span></span>
 <span>  <span class="fu">tibble</span><span class="fu">::</span><span class="fu"><a href="https://tibble.tidyverse.org/reference/as_tibble.html" class="external-link">as_tibble</a></span><span class="op">(</span><span class="op">)</span></span>
@@ -332,7 +354,7 @@ actual metadata returned by this request can be inspected in the
 <p>In <code>httr2</code>, the request can be built in the same way as
 the previous unit-list request, now requesting a specific unit and its
 <code>properties</code>:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">workspace_id</span> <span class="op">&lt;-</span> <span class="fl">1300</span></span>
 <span><span class="va">unit_id</span> <span class="op">&lt;-</span> <span class="fl">145615</span></span>
 <span></span>
@@ -385,7 +407,7 @@ following examples select entries by ID within the example profile,
 rather than relying on their position.</p>
 <div class="side-by-side">
 <div>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Kompetenzbereich</span></span>
 <span><span class="va">entries</span> <span class="op">&lt;-</span> <span class="va">properties</span><span class="op">$</span><span class="va">metadata</span><span class="op">$</span><span class="va">profiles</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">entries</span></span>
 <span><span class="va">competence</span> <span class="op">&lt;-</span> <span class="fu">purrr</span><span class="fu">::</span><span class="fu"><a href="https://purrr.tidyverse.org/reference/keep.html" class="external-link">keep</a></span><span class="op">(</span><span class="va">entries</span>, <span class="op">~</span> <span class="va">.x</span><span class="op">$</span><span class="va">id</span> <span class="op">==</span> <span class="st">"w8"</span><span class="op">)</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span></span>
@@ -395,7 +417,7 @@ rather than relying on their position.</p>
 <span><span class="co">#&gt; [1] "https://w3id.org/iqb/v12/s1/z7e"</span></span>
 <span><span class="va">competence</span><span class="op">$</span><span class="va">value</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">label</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">value</span></span>
 <span><span class="co">#&gt; [1] "2 Schreiben"</span></span></code></pre></div>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Quellenangaben</span></span>
 <span><span class="va">copyright</span> <span class="op">&lt;-</span> <span class="fu">purrr</span><span class="fu">::</span><span class="fu"><a href="https://purrr.tidyverse.org/reference/keep.html" class="external-link">keep</a></span><span class="op">(</span><span class="va">entries</span>, <span class="op">~</span> <span class="va">.x</span><span class="op">$</span><span class="va">id</span> <span class="op">==</span> <span class="st">"iqb_copyright"</span><span class="op">)</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span></span>
 <span><span class="va">copyright</span><span class="op">$</span><span class="va">label</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">value</span></span>
@@ -425,7 +447,7 @@ request: we need the workspace id, the unit id, the access token, and
 the app version. Only the final part of the request path changes from
 <code>properties</code> to <code>scheme</code>:</p>
 <pre class="text"><code>/api/workspaces/{workspace_id}/units/{unit_id}/scheme</code></pre>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">workspace_id</span> <span class="op">&lt;-</span> <span class="fl">1300</span></span>
 <span><span class="va">unit_id</span> <span class="op">&lt;-</span> <span class="fl">145615</span></span>
 <span></span>
@@ -439,19 +461,19 @@ the app version. Only the final part of the request path changes from
 <p>The response from the API contains the coding scheme. In some cases,
 the scheme is not returned as a directly nested R list. Instead, it is
 stored as a JSON-formatted string inside the response.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">scheme_string</span> <span class="op">&lt;-</span> <span class="va">scheme_response</span><span class="op">$</span><span class="va">scheme</span></span></code></pre></div>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">scheme_string</span> <span class="op">&lt;-</span> <span class="va">scheme_response</span><span class="op">$</span><span class="va">scheme</span></span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">scheme_string</span></span></code></pre></div>
 <pre><code><span><span class="co">#&gt; {"variableCodings":[{"id":"01a","alias":"01a","label":"","sourceType":"BASE","sourceParameters":{"solverExpression":"","processing":[]},"deriveSources":[],"processing":[],"fragmenting":"","manualInstr ...</span></span></code></pre>
 <p>If the coding scheme should be inspected or processed as an R object,
 the JSON string can be parsed with
 <code><a href="https://rdrr.io/pkg/jsonlite/man/read_json.html" class="external-link">jsonlite::parse_json()</a></code>:</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">scheme_list</span> <span class="op">&lt;-</span> <span class="fu">jsonlite</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/jsonlite/man/read_json.html" class="external-link">parse_json</a></span><span class="op">(</span><span class="va">scheme_string</span><span class="op">)</span></span></code></pre></div>
 <p>The result is then an R list. This makes it easier to inspect
 individual parts of the coding scheme with R.</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="va">scheme_list</span>, max.level <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="co">#&gt; List of 2</span></span>
 <span><span class="co">#&gt;  $ variableCodings:List of 6</span></span>
@@ -467,7 +489,7 @@ individual parts of the coding scheme with R.</p>
 as JSON scalars instead of arrays of length one. This is important
 because the Studio API scheme format expects values such as
 <code>"id": "01a"</code> rather than <code>"id": ["01a"]</code>.</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">scheme_json</span> <span class="op">&lt;-</span> <span class="fu">jsonlite</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/jsonlite/man/fromJSON.html" class="external-link">toJSON</a></span><span class="op">(</span><span class="va">scheme_list</span>, auto_unbox <span class="op">=</span> <span class="cn">TRUE</span>, pretty <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
 <div class="side-by-side">
 <div>
@@ -498,7 +520,7 @@ because the Studio API scheme format expects values such as
 </div>
 </div>
 <p>The JSON representation can then be written to a file:</p>
-<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">jsonlite</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/jsonlite/man/read_json.html" class="external-link">write_json</a></span><span class="op">(</span><span class="va">scheme_list</span>, <span class="st">"scheme.json"</span>, auto_unbox <span class="op">=</span> <span class="cn">TRUE</span>, pretty <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
 <p>In summary, not every response is immediately available as a
 conveniently nested R object. Sometimes the API returns JSON inside a
@@ -527,10 +549,10 @@ replying to an existing comment; for a new top-level comment, it can be
 also needs the user id that Studio sends when posting comments. It can
 be inspected in the Payload tab of the corresponding browser
 request.</p>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">user_id</span> <span class="op">&lt;-</span> <span class="fl">12345</span></span></code></pre></div>
 <p>The full request looks like this:</p>
-<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">workspace_id</span> <span class="op">&lt;-</span> <span class="fl">1300</span></span>
 <span><span class="va">unit_id</span> <span class="op">&lt;-</span> <span class="fl">145615</span></span>
 <span></span>
@@ -558,7 +580,7 @@ used to change something that already exists. For example, changing the
 short name of a unit modifies the existing unit properties:</p>
 <pre class="text"><code>/api/workspaces/{workspace_id}/units/{unit_id}/properties</code></pre>
 <p>The request body contains the fields that should be updated.</p>
-<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">workspace_id</span> <span class="op">&lt;-</span> <span class="fl">1300</span></span>
 <span><span class="va">unit_id</span> <span class="op">&lt;-</span> <span class="fl">145615</span></span>
 <span></span>

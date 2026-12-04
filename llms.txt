@@ -45,7 +45,8 @@ examples need no IQB-Studio or Testcenter account.
 
 ## Connecting to the API
 
-Functions and classes for communicating with the IQB Testcenter API
+Functions and classes for communicating with the IQB Studio and
+Testcenter APIs
 
 ### Functions for access
 
@@ -53,6 +54,8 @@ Functions and classes for communicating with the IQB Testcenter API
   : Get current app version of IQB Studio Lite
 - [`login_studio()`](https://iqb-research.github.io/eatPrepTBA/reference/login_studio.md)
   : Generate a LoginStudio object for the IQB Studio Lite
+- [`logout_studio()`](https://iqb-research.github.io/eatPrepTBA/reference/logout_studio.md)
+  : End an IQB Studio Lite session
 - [`login_testcenter()`](https://iqb-research.github.io/eatPrepTBA/reference/login_testcenter.md)
   : Generate a LoginTestcenter object for the IQB Testcenter
 - [`access_workspace()`](https://iqb-research.github.io/eatPrepTBA/reference/access_workspace.md)

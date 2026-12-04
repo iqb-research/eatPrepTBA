@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">eatPrepTBA</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9052</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9053</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -106,6 +106,14 @@ log in again with the new version to create a new request function.</p>
 a request function that uses the access token for subsequent API calls.
 It does not retain the password. With <code>keyring = TRUE</code>, credentials are saved
 separately in the local credential store and reused on later logins.</p>
+<p>On Studio Lite versions with support for session reuse (21.0.0 and later),
+the session ID is kept in memory per instance and username. Subsequent
+logins from the same R process can resume that session. The refresh token is
+discarded.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
+    <div class="dont-index"><p><code><a href="logout_studio.html">logout_studio()</a></code></p></div>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

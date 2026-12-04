@@ -1,5 +1,15 @@
 # Changelog
 
+## eatPrepTBA 0.9.8.9053 \[2026-12-04\]
+
+### new features
+
+- [`login_studio()`](https://iqb-research.github.io/eatPrepTBA/reference/login_studio.md)
+  can resume an open session on Studio Lite 21.0.0 or later when logging
+  in again from the same R process, Studio instance, and account. Use
+  [`logout_studio()`](https://iqb-research.github.io/eatPrepTBA/reference/logout_studio.md)
+  to close that session while its access token is valid (#117).
+
 ## eatPrepTBA 0.9.8.9052 \[2026-12-03\]
 
 ### bug fixes

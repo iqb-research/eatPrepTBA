@@ -93,18 +93,48 @@ with `req_headers()`. In eatPrepTBA,
 returns a `LoginStudio` object whose request function uses the token for
 later requests; users do not need to copy it manually.
 
-Set `app_version` once to the version shown by your Studio instance. It
-is not detected automatically. For manual requests, the version is also
-visible in the browser’s `App-Version` request header. The example
-assumes an instance upgraded to `21.0.0`; use the current version of
-your instance, including any beta suffix. Studio requires an exact match
-and rejects other versions with HTTP 521.
+[`login_studio()`](https://iqb-research.github.io/eatPrepTBA/reference/login_studio.md)
+detects the Studio version when `app_version` is omitted. For manual
+requests, the version is visible in the browser’s `App-Version` request
+header. The example uses `21.0.0`. Use the exact version of your
+instance, including any prerelease suffix. Studio rejects a mismatch
+with HTTP 521.
 
 ``` r
 
 app_version <- "21.0.0"
 login <- eatPrepTBA::login_studio(app_version = app_version)
 ```
+
+### Closing a Studio session
+
+On Studio Lite 21.0.0 or later,
+[`login_studio()`](https://iqb-research.github.io/eatPrepTBA/reference/login_studio.md)
+remembers the session ID in R process memory for each Studio instance
+and account. Studio can resume the open session the next time you log in
+from that process.
+[`logout_studio()`](https://iqb-research.github.io/eatPrepTBA/reference/logout_studio.md)
+closes the session using its current access token. [Function
+reference](https://iqb-research.github.io/eatPrepTBA/reference/logout_studio.md)
+
+In a function, register the logout with
+[`on.exit()`](https://rdrr.io/r/base/on.exit.html) to try to close the
+session when the function returns or an error interrupts it.
+
+``` r
+
+list_studio_units <- function(workspace_id) {
+  login <- eatPrepTBA::login_studio()
+  on.exit(eatPrepTBA::logout_studio(login), add = TRUE)
+  workspace <- eatPrepTBA::access_workspace(login, ws_id = workspace_id)
+  eatPrepTBA::list_units(workspace)
+}
+```
+
+If the access token has expired, log in again from the same R process
+and use the new login object to close the resumed session.
+[`login_studio()`](https://iqb-research.github.io/eatPrepTBA/reference/login_studio.md)
+discards the refresh token after login.
 
 ## A simple GET request with httr2
 
