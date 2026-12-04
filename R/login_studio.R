@@ -32,6 +32,12 @@
 #' a request function that uses the access token for subsequent API calls.
 #' It does not retain the password. With `keyring = TRUE`, credentials are saved
 #' separately in the local credential store and reused on later logins.
+#'
+#' On Studio Lite versions with support for session reuse (21.0.0 and later),
+#' the session ID is kept in memory per instance and username. Subsequent
+#' logins from the same R process can resume that session. The refresh token is
+#' discarded.
+#' @seealso [logout_studio()]
 #' @export
 login_studio <- function(base_url = "https://www.iqb-studio.de/",
                          app_version = NULL,
@@ -63,6 +69,17 @@ login_studio <- function(base_url = "https://www.iqb-studio.de/",
                                  keyring = keyring,
                                  change_key = change_key,
                                  dialog = dialog)
+  login_request <- httr2::request(base_url = base_url) %>%
+    httr2::req_url_path_append("api", "login") %>%
+    httr2::req_headers("app-version" = app_version) %>%
+    httr2::req_method("POST")
+  body <- list(username = credentials$name, password = credentials$password)
+  session_key <- NULL
+  if (studio_supports_session_logout(app_version)) {
+    session_key <- digest::digest(list(login_request$url, credentials$name, Sys.getpid()),
+                                  algo = "sha256")
+    body$sessionId <- studio_session_ids[[session_key]]
+  }
 
   version_mismatch <- function(cnd) {
     cli::cli_abort(
@@ -78,20 +95,29 @@ login_studio <- function(base_url = "https://www.iqb-studio.de/",
     )
   }
 
-  token <-
-    tryCatch(
-      httr2::request(base_url = base_url) %>%
-        httr2::req_url_path_append("api", "login") %>%
-        httr2::req_headers("app-version" = app_version) %>%
-        httr2::req_method("POST") %>%
-        httr2::req_body_json(data = list(username = credentials$name,
-                                      password = credentials$password)) %>%
-        httr2::req_perform() %>%
-        httr2::resp_body_json(),
-      httr2_http_521 = version_mismatch
-    )
+  login_request <- httr2::req_body_json(login_request, body)
+  if (!is.null(body$sessionId)) {
+    login_request <- httr2::req_options(login_request, followlocation = FALSE)
+  }
+  login_response <- tryCatch(httr2::req_perform(login_request), httr2_http_521 = version_mismatch)
+  if (!is.null(body$sessionId) && httr2::resp_status(login_response) %in% 300:399) {
+    cli::cli_abort("Studio redirected the session login. Use the direct Studio instance URL.",
+                   class = "eatPrepTBA_studio_session_redirect")
+  }
+  access_token <- purrr::pluck(httr2::resp_body_json(login_response), "accessToken")
 
-  auth_token <- glue::glue("Bearer {token$accessToken}")
+  if (!is.null(session_key)) {
+    session_id <- studio_access_token_session_id(access_token)
+    if (is.null(session_id) || !identical(httr2::resp_url(login_response), login_request$url)) {
+      session_key <- NULL
+    } else {
+      # The session was opened even if the subsequent auth-data request fails.
+      studio_session_ids[[session_key]] <- session_id
+    }
+  }
+  rm(login_response)
+
+  auth_token <- glue::glue("Bearer {access_token}")
 
   base_req <- generate_base_req(type = "studio",
                                 base_url = base_url,
@@ -161,6 +187,7 @@ login_studio <- function(base_url = "https://www.iqb-studio.de/",
                user_label = resp$userLongName,
                app_version = app_version
   )
+  attr(Login, "studio_session_key") <- session_key
 
   cli::cli_alert_success("IQB Studio login was successful.")
 
