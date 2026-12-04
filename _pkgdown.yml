@@ -24,11 +24,12 @@ navbar:
 reference:
 - title: Connecting to the API
   desc: |
-    Functions and classes for communicating with the IQB Testcenter API
+    Functions and classes for communicating with the IQB Studio and Testcenter APIs
 - subtitle: Functions for access
   contents:
   - get_studio_version
   - login_studio
+  - logout_studio
   - login_testcenter
   - access_workspace
 - subtitle: Classes

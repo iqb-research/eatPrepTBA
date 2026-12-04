@@ -1,3 +1,9 @@
+# eatPrepTBA (development version)
+
+## new features
+
+* `login_studio()` can resume an open session on Studio Lite 21.0.0 or later when logging in again from the same R process, Studio instance, and account. Use `logout_studio()` to close that session while its access token is valid (#117).
+
 # eatPrepTBA 0.9.8.9052 [2026-12-03]
 
 ## bug fixes

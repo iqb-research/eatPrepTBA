@@ -52,4 +52,12 @@ The returned \linkS4class{LoginStudio} object contains workspace information and
 a request function that uses the access token for subsequent API calls.
 It does not retain the password. With \code{keyring = TRUE}, credentials are saved
 separately in the local credential store and reused on later logins.
+
+On Studio Lite versions with support for session reuse (21.0.0 and later),
+the session ID is kept in memory per instance and username. Subsequent
+logins from the same R process can resume that session. The refresh token is
+discarded.
+}
+\seealso{
+\code{\link[=logout_studio]{logout_studio()}}
 }
