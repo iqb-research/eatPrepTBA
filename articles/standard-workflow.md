@@ -61,6 +61,15 @@ units <- get_units(studio, metadata = TRUE, unit_definition = TRUE)
 units <- add_coding_scheme(units)
 ```
 
+Melde dich nach dem letzten Studio-Zugriff mit
+[`logout_studio()`](https://iqb-research.github.io/eatPrepTBA/reference/logout_studio.md)
+ab.
+
+``` r
+
+logout_studio(studio_login)
+```
+
 ## 2. Testcenter: Antworten und Design bereitstellen
 
 ### Testcenter-Verbindung herstellen
@@ -175,15 +184,6 @@ design <- get_design(testcenter, units = units, mode = "run-hot-return")
 `mode` muss zum Anmeldemodus der Erhebung passen. `units` muss alle
 relevanten Aufgaben enthalten; Antworten und Design müssen dieselbe
 Erhebung abdecken.
-
-Melde dich nach dem letzten Studio-Zugriff mit
-[`logout_studio()`](https://iqb-research.github.io/eatPrepTBA/reference/logout_studio.md)
-ab. Die weitere Auswertung verwendet die bereits geladenen Daten.
-
-``` r
-
-logout_studio(studio_login)
-```
 
 ## 3. Automatisch kodieren und Ergebnis prüfen
 

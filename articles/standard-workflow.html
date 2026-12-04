@@ -137,6 +137,10 @@ Update erneut anmelden und das Workspace-Objekt neu erstellen.</p>
 <span></span>
 <span><span class="va">units</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_units.html">get_units</a></span><span class="op">(</span><span class="va">studio</span>, metadata <span class="op">=</span> <span class="cn">TRUE</span>, unit_definition <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="va">units</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/add_coding_scheme.html">add_coding_scheme</a></span><span class="op">(</span><span class="va">units</span><span class="op">)</span></span></code></pre></div>
+<p>Melde dich nach dem letzten Studio-Zugriff mit <a href="../reference/logout_studio.html"><code>logout_studio()</code></a>
+ab.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/logout_studio.html">logout_studio</a></span><span class="op">(</span><span class="va">studio_login</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="testcenter-antworten-und-design-bereitstellen">2. Testcenter: Antworten und Design bereitstellen<a class="anchor" aria-label="anchor" href="#testcenter-antworten-und-design-bereitstellen"></a>
@@ -151,7 +155,7 @@ erreicht (Not reached) oder ausgelassen einordnen.
 <code><a href="../reference/read_responses.html">read_responses()</a></code> allein reicht dafür nicht aus.</p>
 <p>Anmeldung mit <a href="../reference/login_testcenter.html"><code>login_testcenter()</code></a>,
 Auswahl des Arbeitsbereichs mit <a href="../reference/access_workspace.html"><code>access_workspace()</code></a>.</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">testcenter_login</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/login_testcenter.html">login_testcenter</a></span><span class="op">(</span>base_url <span class="op">=</span> <span class="st">"https://TESTCENTER-ADRESSE/"</span><span class="op">)</span></span>
 <span><span class="va">testcenter</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/access_workspace.html">access_workspace</a></span><span class="op">(</span><span class="va">testcenter_login</span>, ws_id <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
 </div>
@@ -159,11 +163,11 @@ Auswahl des Arbeitsbereichs mit <a href="../reference/access_workspace.html"><co
 <h3 id="antworten-eine-der-beiden-alternativen-wählen">Antworten: eine der beiden Alternativen wählen<a class="anchor" aria-label="anchor" href="#antworten-eine-der-beiden-alternativen-w%C3%A4hlen"></a>
 </h3>
 <p><strong>A – direkt aus dem Testcenter</strong> mit <a href="../reference/get_responses.html"><code>get_responses()</code></a>:</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">responses</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_responses.html">get_responses</a></span><span class="op">(</span><span class="va">testcenter</span><span class="op">)</span></span></code></pre></div>
 <p><strong>B – bereits heruntergeladenen CSV-Export einlesen</strong>
 mit <a href="../reference/read_responses.html"><code>read_responses()</code></a>:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">responses</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/read_responses.html">read_responses</a></span><span class="op">(</span><span class="st">"daten/Responses.csv"</span><span class="op">)</span></span></code></pre></div>
 <p><strong>Ohne Autocode-Kodierschema (z. B. StarS):</strong> <a href="../reference/prepare_responses.html"><code>prepare_responses(responses)</code></a>
 entpackt die Rohantworten zur eigenen Weiterverarbeitung; es vergibt
@@ -175,7 +179,7 @@ ergänzen, sofern sie in <code>units$unit_variables</code> enthalten
 sind. Ist diese Liste bei StarS leer, kann die Funktion seit Version
 0.9.8.9048 explizite Variablen-IDs aus der Unitdefinition übernehmen.
 Dafür die Definitionen mitladen:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">units</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_units.html">get_units</a></span><span class="op">(</span><span class="va">studio</span>, metadata <span class="op">=</span> <span class="cn">FALSE</span>, unit_definition <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="va">design</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_design.html">get_design</a></span><span class="op">(</span><span class="va">testcenter</span>, units <span class="op">=</span> <span class="va">units</span>, mode <span class="op">=</span> <span class="st">"run-hot-restart"</span><span class="op">)</span></span></code></pre></div>
 <p>Der Modus muss dem Eintrag in den Testpersonen-XMLs entsprechen. Der
@@ -226,15 +230,11 @@ Antworten rekonstruiert. Ohne <code>units</code> liefert
 <code>variable_id</code>.</p>
 <p>Seiten und Abschnitte kommen aus der Unitdefinition; die Beziehungen
 zwischen Ableitungen und ihren Quellen stehen im Kodierschema.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">design</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_design.html">get_design</a></span><span class="op">(</span><span class="va">testcenter</span>, units <span class="op">=</span> <span class="va">units</span>, mode <span class="op">=</span> <span class="st">"run-hot-return"</span><span class="op">)</span></span></code></pre></div>
 <p><code>mode</code> muss zum Anmeldemodus der Erhebung passen.
 <code>units</code> muss alle relevanten Aufgaben enthalten; Antworten
 und Design müssen dieselbe Erhebung abdecken.</p>
-<p>Melde dich nach dem letzten Studio-Zugriff mit <a href="../reference/logout_studio.html"><code>logout_studio()</code></a>
-ab. Die weitere Auswertung verwendet die bereits geladenen Daten.</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/logout_studio.html">logout_studio</a></span><span class="op">(</span><span class="va">studio_login</span><span class="op">)</span></span></code></pre></div>
 </div>
 </div>
 <div class="section level2">
