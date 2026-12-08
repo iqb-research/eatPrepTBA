@@ -46,12 +46,11 @@ get_metadata_profile <- function(url) {
     profile_read <-
       profile_read %>%
       dplyr::mutate(
+        notation = dplyr::na_if(trimws(notation), ""),
         prefLabel.de = dplyr::case_when(
-          is_educational_standard_field(profile_name) &
-            (is.na(prefLabel.de) | trimws(prefLabel.de) %in% "" |
-               trimws(notation) %in% "" | has_standard_number(prefLabel.de, notation)) ~ prefLabel.de,
-          !is.na(notation) ~ stringr::str_glue("{{{notation}}} {prefLabel.de}") %>% as.character(),
-          .default = prefLabel.de
+          is.na(notation) | is.na(prefLabel.de) | trimws(prefLabel.de) %in% "" |
+            has_vocabulary_notation(prefLabel.de, notation) ~ prefLabel.de,
+          .default = as.character(stringr::str_glue("{{{notation}}} {prefLabel.de}"))
         )
       )
   }
@@ -69,13 +68,18 @@ get_metadata_profile <- function(url) {
       data = -c(profile_name, profile_label, profile_type, multiple)
     ) %>%
     dplyr::mutate(
-      data = purrr::map(data, function(x) x %>% dplyr::mutate(value_label = factor(value_label, levels = value_label))),
+      data = purrr::map(data, function(x) x %>% dplyr::mutate(value_label = factor(value_label, levels = unique(value_label)))),
       multiple = ifelse(is.na(multiple), FALSE, multiple) %>% as.logical()
     )
 }
 
 narrow_profile_list <- function(x) {
   purrr::map(x, function(x) {
+    if (!is.null(x$notation)) {
+      notation <- trimws(as.character(unlist(x$notation, use.names = FALSE)))
+      x$notation <- notation[!is.na(notation) & nzchar(notation)][1L]
+    }
+
     out <-
       purrr::discard(x, names(x) == "narrower") %>%
       unlist() %>%
@@ -92,7 +96,7 @@ narrow_profile_list <- function(x) {
     }
     return(out)
   }) %>%
-    purrr::reduce(dplyr::bind_rows)
+    purrr::reduce(dplyr::bind_rows, .init = tibble::tibble(id = character(), prefLabel.de = character()))
 }
 
 prepare_profile_list <- function(url, timeout = NULL) {
@@ -100,7 +104,9 @@ prepare_profile_list <- function(url, timeout = NULL) {
     request <- httr2::request(url) %>%
       httr2::req_url_path_append("index.json")
     if (!is.null(timeout)) {
-      request <- httr2::req_timeout(request, timeout)
+      request <- request %>%
+        httr2::req_timeout(timeout) %>%
+        httr2::req_retry(max_tries = 2L, retry_on_failure = TRUE)
     }
 
     request %>%

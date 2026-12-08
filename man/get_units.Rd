@@ -40,10 +40,12 @@ become empty strings; omitted value lists are handled like empty lists. Variable
 has no page field, so \code{variable_page} is \code{NA} for those records. When unit
 definitions are retrieved, \code{\link[=add_coding_scheme]{add_coding_scheme()}} uses the extracted locations
 in preference to legacy page fields.
-For Studio educational standards, numbers in \code{unit_profiles} and
-\code{items_profiles} are resolved by ID from the public IQB vocabularies when
-available. Each needed vocabulary is fetched once per call. Saved texts are
-retained if a number cannot be resolved.
+For Studio metadata, published IQB vocabulary notations (such as the number
+of a \href{https://iqb-vocabs.github.io/p71/}{Leitidee}) are resolved by concept ID
+in \code{unit_profiles} and \code{items_profiles}. This also applies when the Studio
+profile hides the notation in its interface. Each vocabulary lookup is
+shared across the call, with a retry on temporary connection failures.
+Saved texts are retained if no notation can be resolved.
 }
 \section{Functions}{
 \itemize{

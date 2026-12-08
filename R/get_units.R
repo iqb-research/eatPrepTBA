@@ -23,10 +23,12 @@
 #' has no page field, so `variable_page` is `NA` for those records. When unit
 #' definitions are retrieved, [add_coding_scheme()] uses the extracted locations
 #' in preference to legacy page fields.
-#' For Studio educational standards, numbers in `unit_profiles` and
-#' `items_profiles` are resolved by ID from the public IQB vocabularies when
-#' available. Each needed vocabulary is fetched once per call. Saved texts are
-#' retained if a number cannot be resolved.
+#' For Studio metadata, published IQB vocabulary notations (such as the number
+#' of a [Leitidee](https://iqb-vocabs.github.io/p71/)) are resolved by concept ID
+#' in `unit_profiles` and `items_profiles`. This also applies when the Studio
+#' profile hides the notation in its interface. Each vocabulary lookup is
+#' shared across the call, with a retry on temporary connection failures.
+#' Saved texts are retained if no notation can be resolved.
 #' @return A tibble.
 #' @export
 #'
@@ -196,7 +198,7 @@ setMethod("get_units",
                 dplyr::arrange(unit_id)
             }
 
-            units_final <- add_educational_standard_numbers(units_final)
+            units_final <- add_vocabulary_notations(units_final)
             attr(units_final, "ws_settings") <- ws_settings
             class(units_final) <- c("tba_units", class(units_final))
 

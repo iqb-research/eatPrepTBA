@@ -138,10 +138,12 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
     dplyr::left_join(metadata, by = dplyr::join_by(!!! c("profile_name", "value_id", md_profile))) %>%
     dplyr::mutate(
       value = dplyr::case_when(
-        is_educational_standard_field(profile_name) &
+        !is.na(value_id) &
           (trimws(value_label) %in% "" |
-             (!is.na(educational_standard_number(value_text)) &
-                is.na(educational_standard_number(value_label)))) ~ value_text,
+             (!is.na(vocabulary_label_number(value_text)) &
+                is.na(vocabulary_label_number(value_label)) &
+                (is_educational_standard_field(profile_name) |
+                   vocabulary_label_without_number(value_text) == trimws(value_label)))) ~ value_text,
         .default = dplyr::coalesce(value_label, value_text)
       )
     ) %>%

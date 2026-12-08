@@ -1,3 +1,9 @@
+# eatPrepTBA 0.9.8.9054 [2026-12-08]
+
+## bug fixes
+
+* `get_units()` includes published IQB vocabulary notations in Studio unit and item metadata by concept ID, including `Leitidee`, `Kompetenzbereich`, and other vocabulary fields. `add_metadata()` avoids duplicating the notation in labels and retains saved numbers when a profile label has none.
+
 # eatPrepTBA 0.9.8.9053 [2026-12-04]
 
 ## new features
