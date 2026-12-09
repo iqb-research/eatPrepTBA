@@ -134,10 +134,12 @@ test_that("vocabulary notation repair uses the selected concept for saved and ca
     .package = "eatPrepTBA"
   )
   profile <- tibble::tibble(
-    profile_name = c(rep("Leitidee", 4), "Kompetenzbereich", rep("Thema", 3), "Bildungsstandard", "Leitidee"),
-    value_id = ids[c(1, 1, 1, 1, 3, 4, 4, 4, 3, 5)],
+    profile_name = c(rep("Leitidee", 7), "Kompetenzbereich", rep("Thema", 3), "Bildungsstandard", "Leitidee"),
+    value_id = ids[c(rep(1, 7), 3, 4, 4, 4, 3, 5)],
     value_text = c("4:Leitidee Raum und Form", "5 4:Leitidee Raum und Form",
                    "4 Raum und Form", "4:Leitidee Daten und Zufall (Zusatz)",
+                   "4 Leitidee Daten und Zufall (Zusatz)", "5 4 Leitidee Daten und Zufall (Zusatz)",
+                   "5 4 Leitidee Daten und Zufall",
                    "III. Zweiter Bereich", "{4} 4 Farben", "4: 2 stimmt", "4",
                    "3 Minuten gerechnet", "4:Leitidee Raum und Form"),
     value_is_annotation = FALSE
@@ -145,7 +147,8 @@ test_that("vocabulary notation repair uses the selected concept for saved and ca
   units <- tibble::tibble(unit_profiles = list(profile), items_profiles = list(profile))
 
   repaired <- add_vocabulary_notations(units)
-  expected <- c(rep("5 Leitidee Daten und Zufall", 3), "5 Leitidee Daten und Zufall (Zusatz)",
+  expected <- c(rep("5 Leitidee Daten und Zufall", 3), rep("5 Leitidee Daten und Zufall (Zusatz)", 3),
+                "5 Leitidee Daten und Zufall",
                 "II. Zweiter Bereich", "7 4 Farben", "7 4: 2 stimmt", "7 4",
                 "II 3 Minuten gerechnet", "8 Leitidee Raum und Form")
   expect_identical(repaired$unit_profiles[[1]]$value_text, expected)
@@ -273,4 +276,59 @@ test_that("compact colons delimit notations without matching longer codes", {
     has_vocabulary_notation(c("5:Leitidee", "5.1 Leitidee", "5:1 Leitidee"), "5"),
     c(TRUE, FALSE, FALSE)
   )
+})
+
+test_that("extract_metadata includes saved notations in the corresponding profile levels", {
+  ids <- c("colors", "shapes", "other-colors")
+  labels <- c("Farben", "Formen", "Farben")
+  original_levels <- list(single = c("Formen", "Farben"), multi = c("Farben", "Formen"))
+  testthat::local_mocked_bindings(
+    get_metadata_profile = function(url) {
+      tibble::tibble(
+        profile_name = c("Thema", "Kategorie"), profile_type = "vocabulary", multiple = url == "multi",
+        data = list(
+          tibble::tibble(value_id = ids, value_label = factor(labels, levels = original_levels[[url]])),
+          tibble::tibble(value_id = ids[1], value_label = factor(labels[1]))
+        )
+      )
+    },
+    .package = "eatPrepTBA"
+  )
+
+  saved_values <- list(single = "4 Farben", multi = c("7 Farben", "6 Formen", "7 Farben"))
+  selected <- list(single = 1L, multi = c(1L, 2L, 1L))
+  profiles <- lapply(names(saved_values), function(url) {
+    tibble::tibble(profile_id = url, profile_name = "Thema", value_id = ids[selected[[url]]],
+                   value_text = saved_values[[url]], value_is_annotation = FALSE)
+  })
+  units <- tibble::tibble(
+    ws_id = 1:2, unit_id = 1:2,
+    unit_profiles = profiles,
+    items_profiles = lapply(profiles, function(x) dplyr::mutate(x, item_no = 1L)),
+    items_list = list(tibble::tibble(item_no = 1L, item_id = "item-1"))
+  )
+  attr(units, "ws_settings") <- tibble::tibble(
+    ws_id = 1:2, unit_md_profile = names(saved_values), item_md_profile = names(saved_values)
+  )
+
+  out <- add_metadata(units)
+  metadata <- extract_metadata(out)
+  for (scope in c("item", "unit")) {
+    profile_key <- paste0(scope, "_md_profile")
+    definitions <- metadata[[profile_key]]
+    category <- definitions$metadata_levels[definitions$profile_name == "Kategorie"]
+    expect_identical(lapply(category, function(x) levels(x$value_label)), list("Farben", "Farben"))
+
+    rows <- out[[paste0(scope, "_metadata")]]
+    for (i in seq_along(saved_values)) {
+      url <- names(saved_values)[i]
+      definition <- definitions$metadata_levels[[which(definitions[[profile_key]] == url &
+                                                        definitions$profile_name == "Thema")]]
+      expected <- saved_values[[url]]
+      expect_identical(as.character(definition$value_label), c(labels, unique(expected)))
+      expect_identical(levels(definition$value_label), c(original_levels[[url]], unique(expected)))
+      expect_identical(rows[[i]]$Thema[[1]], expected)
+      expect_identical(as.character(factor(rows[[i]]$Thema[[1]], levels = levels(definition$value_label))), expected)
+    }
+  }
 })

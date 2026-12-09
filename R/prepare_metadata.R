@@ -147,19 +147,44 @@ read_entry_values <- function(entry) {
 
   if (is_vocabulary_entries(value)) {
     vocabulary_texts <- read_legacy_vocabulary_texts(legacy_texts, length(value))
-    vocabulary_texts[trimws(vocabulary_texts) %in% ""] <- NA_character_
+    whitespace <- "[\\h\\v]"
+    vocabulary_texts[trimws(vocabulary_texts, whitespace = whitespace) %in% ""] <- NA_character_
 
     return(purrr::map2_dfr(value, vocabulary_texts, function(x, legacy_text) {
       annotation <- read_text_value(purrr::pluck(x, "annotation", .default = NULL))
-      annotation[trimws(annotation, whitespace = "[\\h\\v]") %in% ""] <- NA_character_
+      annotation_trimmed <- trimws(annotation, whitespace = whitespace)
+      annotation[annotation_trimmed %in% ""] <- NA_character_
+      label <- read_text_value(purrr::pluck(x, "label", .default = NULL))
+      label_trimmed <- trimws(label, whitespace = whitespace)
+      legacy_trimmed <- trimws(legacy_text, whitespace = whitespace)
+
+      # Studio also stores SKOS notation in `annotation` and joins it with the label.
+      prefix <- vocabulary_number_prefix(annotation_trimmed)
+      combined <- if (!is.na(annotation) && !is.na(label)) {
+        trimws(paste(annotation, label), whitespace = whitespace)
+      } else {
+        coalesce_character(annotation, label)
+      }
+      # Single letters outside the usual notation formats need a matching display text.
+      letter_notation <- !is.na(annotation) && grepl("^[A-Z]$", annotation_trimmed) &&
+        !is.na(label) && !is.na(legacy_trimmed) && legacy_trimmed %in% c(label_trimmed, combined)
+      # A display containing only the annotation also provides evidence for a short manual note.
+      annotation_displayed <- !is.na(legacy_trimmed) && legacy_trimmed %in% annotation_trimmed &&
+        !legacy_trimmed %in% label_trimmed
+      notation_format <- !is.na(prefix) && prefix == annotation_trimmed
+      is_notation <- !annotation_displayed && (notation_format || letter_notation)
+      is_annotation <- !is.na(annotation) && !is_notation &&
+        (is.na(legacy_text) || legacy_trimmed %in% c(annotation_trimmed, combined))
+      notation <- coalesce_character(vocabulary_prefix_code(prefix), annotation_trimmed)
+      label_text <- if (is_notation && has_vocabulary_notation(label, notation)) {
+        label
+      } else {
+        combined
+      }
       tibble::tibble(
         value_id = read_scalar_character(purrr::pluck(x, "id", .default = NA_character_)),
-        value_text = coalesce_character(
-          legacy_text,
-          annotation,
-          read_text_value(purrr::pluck(x, "label", .default = NULL))
-        ),
-        value_is_annotation = is.na(legacy_text) & !is.na(annotation)
+        value_text = if (is_annotation) annotation else coalesce_character(legacy_text, label_text),
+        value_is_annotation = is_annotation
       )
     }))
   }

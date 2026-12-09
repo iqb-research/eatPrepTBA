@@ -74,6 +74,36 @@ test_that("get_units preserves manual annotations and repairs legacy cached voca
   expect_identical(repaired$items_profiles[[1]]$value_text, expected)
   expect_identical(repaired$items_profiles[[1]]$value_is_annotation, c(FALSE, FALSE))
 
+  item_annotations <- c("First item annotation", "Second item annotation")
+  for (i in seq_along(item_annotations)) {
+    unit$metadata$items[[i]]$profiles <- list(leitidee_profile(
+      "item-profile", current_label, list(list(lang = "de", value = item_annotations[i]))
+    ))
+  }
+  unit$metadata$items <- rev(unit$metadata$items)
+  reordered_cache <- legacy
+  reordered_cache$items_profiles[[1]]$value_is_annotation <- c(NA, NA)
+  reordered <- get_units(workspace, units = reordered_cache)
+  expect_identical(reordered$items_list, reordered_cache$items_list)
+  expect_identical(reordered$items_profiles[[1]]$value_text, item_annotations)
+  expect_identical(reordered$items_profiles[[1]]$value_is_annotation, c(TRUE, TRUE))
+
+  reordered_cache$items_list[[1]]$item_id[] <- "duplicate-id"
+  for (i in seq_along(item_annotations)) {
+    unit$metadata$items[[i]]$id <- "duplicate-id"
+  }
+  ambiguous <- get_units(workspace, units = reordered_cache)
+  expect_identical(ambiguous$items_profiles, reordered_cache$items_profiles)
+
+  item_uuids <- c("3b8bb988-c351-4f27-b5b1-92ef6fbe7098", "3b8bb988-c351-4f27-b5b1-92ef6fbe7099")
+  reordered_cache$items_list[[1]]$item_uuid <- item_uuids
+  for (i in seq_along(item_uuids)) {
+    unit$metadata$items[[i]]$uuid <- rev(item_uuids)[i]
+  }
+  reordered_by_uuid <- get_units(workspace, units = reordered_cache)
+  expect_identical(reordered_by_uuid$items_profiles[[1]]$value_text, item_annotations)
+  expect_identical(reordered_by_uuid$items_profiles[[1]]$value_is_annotation, c(TRUE, TRUE))
+
   # A legacy text can be a manual annotation even when it matches a published label.
   unit$metadata <- NULL
   legacy$unit_profiles[[1]]$value_text <- annotation

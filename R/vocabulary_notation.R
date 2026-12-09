@@ -96,6 +96,7 @@ repair_vocabulary_text <- function(text, label, notation, field, legacy,
   text <- dplyr::coalesce(text, label)
   label_title <- remove_vocabulary_notation(label, notation)
   title_start <- paste0(label_title, " ")
+  has_field_heading <- !is.na(field) & startsWith(label_title, paste0(field, " "))
 
   repeat {
     # Cached values may already have the current code followed by a stale one.
@@ -118,7 +119,10 @@ repair_vocabulary_text <- function(text, label, notation, field, legacy,
     marked <- braced | colon
     known_stale <- other_code & candidate %in% published_codes
     code_only <- known_stale & marked & title == ""
-    same_title <- same_title & (!has_current | marked)
+    # A published code before the field heading is evidence of a stale prefix.
+    # A number before an ordinary title can be part of the text (e.g. "4 Farben").
+    stale_before_heading <- known_stale & has_field_heading
+    same_title <- same_title & (!has_current | marked | stale_before_heading)
     extended_title <- !is.na(label_title) & nzchar(label_title) &
       (startsWith(title, title_start) | (!is.na(field) & startsWith(field_title, title_start)))
     legacy_mismatch <- legacy & !has_current & !is.na(vocabulary_label_number(notation)) &
@@ -128,7 +132,7 @@ repair_vocabulary_text <- function(text, label, notation, field, legacy,
     repaired <- dplyr::case_when(
       unnumbered_title ~ text,
       same_title | copied_title | code_only | legacy_mismatch ~ dplyr::coalesce(label, dplyr::na_if(title, "")),
-      (known_stale & braced) | (other_code & colon & extended_title) ~ title,
+      (known_stale & braced) | (other_code & (colon | stale_before_heading) & extended_title) ~ title,
       .default = text
     )
     unnumbered <- !has_vocabulary_notation(repaired, notation)

@@ -91,7 +91,7 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
     dplyr::distinct(dplyr::across(dplyr::any_of(md_profile))) %>%
     dplyr::filter(dplyr::if_any(dplyr::any_of(md_profile), function(x) !is.na(x)))
 
-  metadata <-
+  profile_definitions <-
     md_profiles %>%
     dplyr::mutate(
       dplyr::across(
@@ -99,7 +99,10 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
         function(x) purrr::map(x, get_metadata_profile),
         .names = "metadata")
     ) %>%
-    tidyr::unnest(dplyr::any_of("metadata")) %>%
+    tidyr::unnest(dplyr::any_of("metadata"))
+
+  metadata <-
+    profile_definitions %>%
     tidyr::unnest(dplyr::any_of("data"))
 
   if (nrow(metadata) == 0) {
@@ -118,10 +121,16 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
     metadata$value_notation <- NA_character_
   }
 
+  profile_keys <- c(md_profile, "profile_name", "profile_type", "multiple")
+  # Keep the vocabulary's own factor order before unnesting pools levels across profiles.
   profiles_meta <-
-    metadata %>%
-    dplyr::select(dplyr::all_of(md_profile), profile_name, profile_type, multiple, value_label) %>%
-    tidyr::nest(metadata_levels = c(value_label))
+    profile_definitions %>%
+    dplyr::filter(purrr::map_lgl(.data$data, function(x) NROW(x) > 0L)) %>%
+    dplyr::select(dplyr::all_of(profile_keys), data) %>%
+    tidyr::nest(metadata_levels = data) %>%
+    dplyr::mutate(metadata_levels = purrr::map(.data$metadata_levels, function(x) {
+      dplyr::bind_rows(x$data)["value_label"]
+    }))
 
   # A shared column can be simplified only if every profile defining it allows
   # a single value. Otherwise preserve lists for all workspaces.
@@ -141,27 +150,45 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
                                      group_cols = c("ws_id", "unit_id", extra_columns)) %>%
     dplyr::left_join(metadata, by = dplyr::join_by(!!! c("profile_name", "value_id", md_profile))) %>%
     dplyr::mutate(
+      value_is_annotation = if ("value_is_annotation" %in% names(.)) {
+        .data$value_is_annotation %in% TRUE
+      } else {
+        FALSE
+      },
       value = {
         label <- trimws(value_label)
         label_prefix <- vocabulary_number_prefix(label)
-        is_annotation <- if ("value_is_annotation" %in% names(.)) {
-          .data$value_is_annotation %in% TRUE
-        } else {
-          FALSE
-        }
         has_published_notation <- !is.na(.data$value_notation) | startsWith(label_prefix, "{") %in% TRUE
         # A plain title can start with a number even when the vocabulary defines no notation.
         same_title <- vocabulary_label_without_number(value_text) == label
         numbered_standard <- is_educational_standard_field(profile_name) &
           !is.na(vocabulary_label_number(value_text))
-        keep_notation <- !is_annotation & !has_published_notation &
+        keep_notation <- !.data$value_is_annotation & !has_published_notation &
           (same_title | (numbered_standard & is.na(label_prefix)))
         dplyr::case_when(
           !is.na(value_id) & (label %in% "" | keep_notation) ~ value_text,
           .default = dplyr::coalesce(value_label, value_text)
         )
       }
-    ) %>%
+    )
+
+  saved_levels <-
+    units_meta %>%
+    dplyr::filter(!is.na(value_id), !is.na(value), !.data$value_is_annotation,
+                  is.na(value_label) | value != as.character(value_label)) %>%
+    dplyr::select(dplyr::all_of(profile_keys), value) %>%
+    dplyr::distinct() %>%
+    tidyr::nest(saved_levels = value)
+
+  profiles_meta <-
+    profiles_meta %>%
+    dplyr::left_join(saved_levels, by = profile_keys) %>%
+    dplyr::mutate(metadata_levels = purrr::map2(.data$metadata_levels, .data$saved_levels,
+                                               add_saved_metadata_levels)) %>%
+    dplyr::select(-dplyr::all_of("saved_levels"))
+
+  units_meta <-
+    units_meta %>%
     dplyr::select(dplyr::all_of(c("ws_id", "unit_id", extra_columns, "profile_name", "value"))) %>%
     tidyr::pivot_wider(names_from = profile_name, values_from = value, values_fn = list) %>%
     tidyr::unnest(dplyr::any_of(profiles_single))
@@ -193,6 +220,20 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
   attributes(units_return) <- c(attributes(units_return), unit_attributes[add_attributes])
 
   return(units_return)
+}
+
+add_saved_metadata_levels <- function(metadata_levels, saved_levels) {
+  labels <- metadata_levels$value_label
+  extra <- setdiff(as.character(saved_levels$value), as.character(labels))
+  if (length(extra) == 0L) {
+    return(metadata_levels)
+  }
+
+  values <- c(as.character(labels), extra)
+  if (is.factor(labels)) {
+    values <- factor(values, levels = union(levels(labels), extra), ordered = is.ordered(labels))
+  }
+  tibble::tibble(value_label = values)
 }
 
 # Uses the workspace profile as source of truth. `order = -1` hides profiles in

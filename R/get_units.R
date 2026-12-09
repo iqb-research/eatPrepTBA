@@ -230,9 +230,14 @@ refresh_legacy_cached_metadata <- function(cached, current) {
   unit_keys <- c("ws_id", "unit_id")
   source <- cached[legacy, unit_keys] %>%
     dplyr::left_join(dplyr::select(current, dplyr::all_of(c(unit_keys, "unit_metadata"))), by = unit_keys)
+  cached_items <- if (tibble::has_name(cached, "items_list")) {
+    cached$items_list[legacy]
+  } else {
+    vector("list", sum(legacy))
+  }
 
   for (column in profile_columns) {
-    cached[[column]][legacy] <- Map(function(profile, raw_metadata) {
+    cached[[column]][legacy] <- Map(function(profile, raw_metadata, items) {
       annotations <- vocabulary_annotation_flags(profile)
       unknown <- is.na(annotations)
       if (length(raw_metadata) == 0L || !any(unknown)) {
@@ -241,6 +246,15 @@ refresh_legacy_cached_metadata <- function(cached, current) {
 
       current_profile <- readers[[column]](raw_metadata)
       row_keys <- intersect(c("item_no", "profile_id", "profile_name", "value_id"), names(profile))
+      if (column == "items_profiles") {
+        if (!"item_no" %in% row_keys || anyDuplicated(profile[row_keys])) {
+          return(profile)
+        }
+        current_profile <- align_cached_item_profiles(current_profile, items, read_items_list(raw_metadata))
+        if (is.null(current_profile)) {
+          return(profile)
+        }
+      }
       if (!all(c("profile_name", "value_id") %in% row_keys) ||
           !identical(as.list(profile[row_keys]), as.list(current_profile[row_keys]))) {
         return(profile)
@@ -253,9 +267,39 @@ refresh_legacy_cached_metadata <- function(cached, current) {
       annotations[unknown] <- current_annotations[unknown]
       profile$value_is_annotation <- annotations
       profile
-    }, cached[[column]][legacy], source$unit_metadata)
+    }, cached[[column]][legacy], source$unit_metadata, cached_items)
   }
   cached
+}
+
+align_cached_item_profiles <- function(profile, cached_items, current_items) {
+  has_unique_values <- function(x) {
+    length(x) > 0L && !anyNA(x) && all(nzchar(trimws(x))) && !anyDuplicated(x)
+  }
+  if (is.null(cached_items) || nrow(cached_items) != nrow(current_items) ||
+      !has_unique_values(cached_items$item_no) || !has_unique_values(current_items$item_no)) {
+    return(NULL)
+  }
+
+  # Item numbers are positions within each snapshot. Use a shared identity to align them.
+  cached_uuid <- cached_items[["item_uuid"]]
+  current_uuid <- current_items[["item_uuid"]]
+  use_uuid <- has_unique_values(cached_uuid) && has_unique_values(current_uuid)
+  key <- if (use_uuid) "item_uuid" else "item_id"
+  if (!has_unique_values(cached_items[[key]]) || !has_unique_values(current_items[[key]])) {
+    return(NULL)
+  }
+  cached_rows <- match(current_items[[key]], cached_items[[key]])
+  current_rows <- match(profile$item_no, current_items$item_no)
+  if (anyNA(cached_rows) || anyNA(current_rows)) {
+    return(NULL)
+  }
+  if (!use_uuid && any(cached_uuid[cached_rows] != current_uuid, na.rm = TRUE)) {
+    return(NULL)
+  }
+
+  profile$item_no <- cached_items$item_no[cached_rows[current_rows]]
+  profile[order(profile$item_no), ]
 }
 
 read_units <- function(ws, ws_id) {

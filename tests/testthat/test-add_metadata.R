@@ -374,6 +374,69 @@ test_that("read_entry_values falls back for blank vocabulary annotations", {
   expect_identical(values$value_is_annotation, c(FALSE, FALSE, TRUE))
 })
 
+test_that("read_entry_values keeps manual annotations alongside corresponding display text", {
+  annotations <- c("  4:Leitidee Raum und Form  ", "Kommentar zum Standard", "Alte Anmerkung", " 4 ")
+  labels <- c("Leitidee Daten und Zufall", "Standard B", "Standard C", "Leitidee Daten und Zufall")
+  legacy_texts <- c(trimws(annotations[1]), paste(annotations[2], labels[2]), "3.4 Standard C", "4")
+  entry <- list(
+    value = lapply(seq_along(annotations), function(i) {
+      list(
+        id = letters[i],
+        label = list(list(lang = "de", value = labels[i])),
+        annotation = list(list(lang = "de", value = annotations[i]))
+      )
+    }),
+    valueAsText = lapply(legacy_texts, function(text) list(lang = "de", value = text))
+  )
+
+  values <- eatPrepTBA:::read_entry_values(entry)
+
+  expect_identical(values$value_text, c(annotations[1:2], legacy_texts[3], annotations[4]))
+  expect_identical(values$value_is_annotation, c(TRUE, TRUE, FALSE, TRUE))
+})
+
+test_that("read_entry_values treats Studio's saved SKOS notations as labels", {
+  annotations <- c("5", "II", "L 5", "3.1")
+  labels <- c("Leitidee Daten und Zufall", "Zweiter Bereich", "L 5 Schon nummeriert", "Standard D")
+  legacy_texts <- c("", "Zweiter Bereich", "\u00a0", "3.2 Standard D")
+  entry <- list(
+    value = lapply(seq_along(annotations), function(i) {
+      list(
+        id = letters[i],
+        label = list(list(lang = "de", value = labels[i])),
+        annotation = list(list(lang = "de", value = annotations[i]))
+      )
+    }),
+    valueAsText = lapply(legacy_texts, function(text) list(lang = "de", value = text))
+  )
+
+  values <- eatPrepTBA:::read_entry_values(entry)
+
+  expect_identical(values$value_text, c(paste(annotations[1], labels[1]), legacy_texts[2], labels[3], legacy_texts[4]))
+  expect_identical(values$value_is_annotation, rep(FALSE, length(annotations)))
+})
+
+test_that("read_entry_values uses display text to identify single-letter notations", {
+  annotations <- c("A", "K", "K", " B ", "")
+  labels <- c("Standard A", "Standard B", "Standard C", "Standard D", "  Standard E  ")
+  legacy_texts <- c("A Standard A", "Standard B", "K", "", "")
+  entry <- list(
+    value = lapply(seq_along(annotations), function(i) {
+      list(
+        id = letters[i],
+        label = list(list(lang = "de", value = labels[i])),
+        annotation = list(list(lang = "de", value = annotations[i]))
+      )
+    }),
+    valueAsText = lapply(legacy_texts, function(text) list(lang = "de", value = text))
+  )
+
+  values <- eatPrepTBA:::read_entry_values(entry)
+
+  expect_identical(values$value_text, c(legacy_texts[1:3], annotations[4], labels[5]))
+  expect_identical(values$value_is_annotation, c(FALSE, FALSE, TRUE, TRUE, FALSE))
+})
+
 test_that("read_items_profiles uses vocabulary-specific texts for multiple choices", {
   entry <- list(
     id = "secondary_standards",
