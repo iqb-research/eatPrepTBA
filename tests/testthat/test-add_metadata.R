@@ -358,6 +358,22 @@ test_that("read_entry_values falls back for blank legacy vocabulary texts", {
   expect_equal(values$value_text, c("3.1.1 Standard A", "Standard B", "Standard C"))
 })
 
+test_that("read_entry_values falls back for blank vocabulary annotations", {
+  annotations <- c("", " \t\n\u00a0", "  Manuelle Anmerkung  ")
+  entry <- list(value = lapply(seq_along(annotations), function(i) {
+    list(
+      id = letters[i],
+      label = list(list(lang = "de", value = paste("Standard", i))),
+      annotation = list(list(lang = "de", value = annotations[i]))
+    )
+  }))
+
+  values <- eatPrepTBA:::read_entry_values(entry)
+
+  expect_identical(values$value_text, c("Standard 1", "Standard 2", annotations[3]))
+  expect_identical(values$value_is_annotation, c(FALSE, FALSE, TRUE))
+})
+
 test_that("read_items_profiles uses vocabulary-specific texts for multiple choices", {
   entry <- list(
     id = "secondary_standards",

@@ -30,7 +30,9 @@
 #' shared across the call and can be retried once after a temporary failure.
 #' A server-requested delay longer than the request timeout cancels the retry.
 #' Manual annotations in `value_text` are preserved as entered and identified
-#' by `value_is_annotation`. Saved texts are retained if no notation can be resolved.
+#' by `value_is_annotation`. To repair a cached text with an unknown annotation
+#' flag, Studio must provide matching metadata that identifies the text as a label.
+#' Saved texts are retained if no notation can be resolved.
 #' @return A tibble.
 #' @export
 #'
@@ -218,7 +220,7 @@ refresh_legacy_cached_metadata <- function(cached, current) {
   }
 
   legacy <- Reduce(`|`, lapply(cached[profile_columns], function(profiles) {
-    !vapply(profiles, function(profile) "value_is_annotation" %in% names(profile), logical(1))
+    vapply(profiles, function(profile) anyNA(vocabulary_annotation_flags(profile)), logical(1))
   }))
   if (!any(legacy)) {
     return(cached)
@@ -231,7 +233,9 @@ refresh_legacy_cached_metadata <- function(cached, current) {
 
   for (column in profile_columns) {
     cached[[column]][legacy] <- Map(function(profile, raw_metadata) {
-      if (length(raw_metadata) == 0L || "value_is_annotation" %in% names(profile)) {
+      annotations <- vocabulary_annotation_flags(profile)
+      unknown <- is.na(annotations)
+      if (length(raw_metadata) == 0L || !any(unknown)) {
         return(profile)
       }
 
@@ -243,8 +247,10 @@ refresh_legacy_cached_metadata <- function(cached, current) {
       }
 
       # Recover annotations while retaining the saved labels and their resolved notations.
-      annotations <- current_profile$value_is_annotation
-      profile$value_text[annotations] <- current_profile$value_text[annotations]
+      current_annotations <- current_profile$value_is_annotation
+      recovered <- unknown & current_annotations
+      profile$value_text[recovered] <- current_profile$value_text[recovered]
+      annotations[unknown] <- current_annotations[unknown]
       profile$value_is_annotation <- annotations
       profile
     }, cached[[column]][legacy], source$unit_metadata)

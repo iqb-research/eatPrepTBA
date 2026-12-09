@@ -151,6 +151,7 @@ read_entry_values <- function(entry) {
 
     return(purrr::map2_dfr(value, vocabulary_texts, function(x, legacy_text) {
       annotation <- read_text_value(purrr::pluck(x, "annotation", .default = NULL))
+      annotation[trimws(annotation, whitespace = "[\\h\\v]") %in% ""] <- NA_character_
       tibble::tibble(
         value_id = read_scalar_character(purrr::pluck(x, "id", .default = NA_character_)),
         value_text = coalesce_character(

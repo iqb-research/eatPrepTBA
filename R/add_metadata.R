@@ -144,12 +144,18 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
       value = {
         label <- trimws(value_label)
         label_prefix <- vocabulary_number_prefix(label)
+        is_annotation <- if ("value_is_annotation" %in% names(.)) {
+          .data$value_is_annotation %in% TRUE
+        } else {
+          FALSE
+        }
         has_published_notation <- !is.na(.data$value_notation) | startsWith(label_prefix, "{") %in% TRUE
         # A plain title can start with a number even when the vocabulary defines no notation.
         same_title <- vocabulary_label_without_number(value_text) == label
         numbered_standard <- is_educational_standard_field(profile_name) &
           !is.na(vocabulary_label_number(value_text))
-        keep_notation <- !has_published_notation & (same_title | (numbered_standard & is.na(label_prefix)))
+        keep_notation <- !is_annotation & !has_published_notation &
+          (same_title | (numbered_standard & is.na(label_prefix)))
         dplyr::case_when(
           !is.na(value_id) & (label %in% "" | keep_notation) ~ value_text,
           .default = dplyr::coalesce(value_label, value_text)

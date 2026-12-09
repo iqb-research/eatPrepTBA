@@ -66,25 +66,24 @@ test_that("get_units preserves manual annotations and repairs legacy cached voca
   expect_identical(restored$items_profiles[[1]]$value_text, expected)
   vocabulary_available <- TRUE
 
-  # Without raw metadata in the response, repair the saved labels directly.
-  unit$metadata <- NULL
-  item_profiles <- fresh$items_profiles[[1]]
-  cached <- fresh
-  cached$items_profiles[[1]] <- tibble::tibble(
-    item_no = item_profiles$item_no,
-    profile_id = item_profiles$profile_id,
-    profile_is_current = item_profiles$profile_is_current,
-    profile_order = item_profiles$profile_order,
-    profile_name = item_profiles$profile_name,
-    value_id = item_profiles$value_id,
-    value_text = c("5 4:Leitidee Daten und Zufall", "{4} 4 Leitidee Raum und Form")
-  )
-
-  repaired <- get_units(workspace, units = cached)
+  legacy$items_profiles[[1]]$value_is_annotation <- c(NA, FALSE)
+  legacy$items_profiles[[1]]$value_text <- c("5 4:Leitidee Daten und Zufall", "{4} 4 Leitidee Raum und Form")
+  repaired <- get_units(workspace, units = legacy)
   expect_identical(repaired$unit_profiles[[1]]$value_text, annotation)
+  expect_identical(repaired$unit_profiles[[1]]$value_is_annotation, TRUE)
   expect_identical(repaired$items_profiles[[1]]$value_text, expected)
+  expect_identical(repaired$items_profiles[[1]]$value_is_annotation, c(FALSE, FALSE))
 
-  repaired_again <- get_units(workspace, units = repaired)
-  expect_identical(repaired_again$unit_profiles, repaired$unit_profiles)
-  expect_identical(repaired_again$items_profiles, repaired$items_profiles)
+  # A legacy text can be a manual annotation even when it matches a published label.
+  unit$metadata <- NULL
+  legacy$unit_profiles[[1]]$value_text <- annotation
+  legacy$items_profiles[[1]]$value_text[1] <- annotation
+  preserved <- get_units(workspace, units = legacy)
+  expect_identical(preserved$unit_profiles, legacy$unit_profiles)
+  expect_identical(preserved$items_profiles[[1]]$value_text, c(annotation, expected[2]))
+  expect_identical(preserved$items_profiles[[1]]$value_is_annotation, c(NA, FALSE))
+
+  preserved_again <- get_units(workspace, units = preserved)
+  expect_identical(preserved_again$unit_profiles, preserved$unit_profiles)
+  expect_identical(preserved_again$items_profiles, preserved$items_profiles)
 })

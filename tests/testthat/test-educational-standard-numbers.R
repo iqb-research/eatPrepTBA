@@ -139,7 +139,8 @@ test_that("vocabulary notation repair uses the selected concept for saved and ca
     value_text = c("4:Leitidee Raum und Form", "5 4:Leitidee Raum und Form",
                    "4 Raum und Form", "4:Leitidee Daten und Zufall (Zusatz)",
                    "III. Zweiter Bereich", "{4} 4 Farben", "4: 2 stimmt", "4",
-                   "3 Minuten gerechnet", "4:Leitidee Raum und Form")
+                   "3 Minuten gerechnet", "4:Leitidee Raum und Form"),
+    value_is_annotation = FALSE
   )
   units <- tibble::tibble(unit_profiles = list(profile), items_profiles = list(profile))
 
@@ -201,6 +202,41 @@ test_that("add_metadata keeps saved numbers when vocabulary labels have none", {
     expect_equal(row[[fields[4]]], "Neues Thema")
     expect_equal(row[[fields[5]]], "II Zweiter Bereich")
     expect_equal(row[[fields[6]]], "L 5 Daten und Zufall")
+  }
+})
+
+test_that("add_metadata does not treat a manual annotation as a saved notation", {
+  id <- "https://w3id.org/iqb/v51/im/colors"
+  testthat::local_mocked_bindings(
+    get_metadata_profile = function(url) {
+      tibble::tibble(
+        profile_name = "Thema", profile_type = "vocabulary", multiple = FALSE,
+        data = list(tibble::tibble(value_id = id, value_label = "Farben"))
+      )
+    },
+    .package = "eatPrepTBA"
+  )
+  profiles <- lapply(c(TRUE, FALSE, NA), function(is_annotation) {
+    tibble::tibble(
+      profile_id = "example-profile", profile_name = "Thema", value_id = id,
+      value_text = "4 Farben", value_is_annotation = is_annotation
+    )
+  })
+  units <- tibble::tibble(
+    ws_id = 1L, unit_id = seq_along(profiles),
+    unit_profiles = profiles,
+    items_profiles = lapply(profiles, function(profile) dplyr::mutate(profile, item_no = 1L)),
+    items_list = list(tibble::tibble(item_no = 1L, item_id = "item-5"))
+  )
+  attr(units, "ws_settings") <- tibble::tibble(
+    ws_id = 1L, item_md_profile = "example-profile", unit_md_profile = "example-profile"
+  )
+
+  out <- add_metadata(units)
+
+  for (column in c("item_metadata", "unit_metadata")) {
+    expect_identical(vapply(out[[column]], function(row) row$Thema, character(1)),
+                     c("Farben", "4 Farben", "4 Farben"))
   }
 })
 

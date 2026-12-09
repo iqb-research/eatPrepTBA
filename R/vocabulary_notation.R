@@ -76,9 +76,17 @@ read_vocabulary_notations <- function(url) {
   })
 }
 
+vocabulary_annotation_flags <- function(profile) {
+  annotations <- profile[["value_is_annotation"]]
+  if (is.null(annotations)) {
+    return(rep(NA, length(profile[["value_id"]])))
+  }
+  annotations
+}
+
 vocabulary_value_ids <- function(profile) {
   ids <- profile[["value_id"]]
-  ids[which(profile[["value_is_annotation"]] %in% TRUE)] <- NA_character_
+  ids[!(vocabulary_annotation_flags(profile) %in% FALSE)] <- NA_character_
   ids
 }
 
