@@ -172,19 +172,17 @@ read_entry_values <- function(entry) {
       annotation_displayed <- !is.na(legacy_trimmed) && legacy_trimmed %in% annotation_trimmed &&
         !legacy_trimmed %in% label_trimmed
       notation_format <- !is.na(prefix) && prefix == annotation_trimmed
-      is_notation <- !annotation_displayed && (notation_format || letter_notation)
+      is_notation <- !is.na(legacy_text) && !annotation_displayed && (notation_format || letter_notation)
       is_annotation <- !is.na(annotation) && !is_notation &&
         (is.na(legacy_text) || legacy_trimmed %in% c(annotation_trimmed, combined))
-      notation <- coalesce_character(vocabulary_prefix_code(prefix), annotation_trimmed)
-      label_text <- if (is_notation && has_vocabulary_notation(label, notation)) {
-        label
-      } else {
-        combined
-      }
+      # Without a display text, an explicit annotation can also be a saved SKOS notation.
+      # Keep the text until the concept's vocabulary can confirm it.
+      needs_lookup <- is_annotation && is.na(legacy_text) && !is.na(label_trimmed) && nzchar(label_trimmed)
       tibble::tibble(
         value_id = read_scalar_character(purrr::pluck(x, "id", .default = NA_character_)),
-        value_text = if (is_annotation) annotation else coalesce_character(legacy_text, label_text),
-        value_is_annotation = is_annotation
+        value_text = if (is_annotation) annotation else coalesce_character(legacy_text, label),
+        value_is_annotation = is_annotation,
+        value_annotation_label = if (needs_lookup) label else NA_character_
       )
     }))
   }
@@ -208,7 +206,8 @@ read_entry_values <- function(entry) {
   tibble::tibble(
     value_id = NA_character_,
     value_text = value_text,
-    value_is_annotation = FALSE
+    value_is_annotation = FALSE,
+    value_annotation_label = NA_character_
   )
 }
 
@@ -220,7 +219,8 @@ empty_unit_profiles <- function() {
     profile_name = NA_character_,
     value_id = NA_character_,
     value_text = NA_character_,
-    value_is_annotation = FALSE
+    value_is_annotation = FALSE,
+    value_annotation_label = NA_character_
   )
 }
 
@@ -233,7 +233,8 @@ empty_items_profiles <- function() {
     profile_name = NA_character_,
     value_id = NA_character_,
     value_text = "",
-    value_is_annotation = FALSE
+    value_is_annotation = FALSE,
+    value_annotation_label = NA_character_
   )
 }
 

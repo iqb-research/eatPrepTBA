@@ -151,9 +151,9 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
     dplyr::left_join(metadata, by = dplyr::join_by(!!! c("profile_name", "value_id", md_profile))) %>%
     dplyr::mutate(
       value_is_annotation = if ("value_is_annotation" %in% names(.)) {
-        .data$value_is_annotation %in% TRUE
+        .data$value_is_annotation
       } else {
-        FALSE
+        NA
       },
       value = {
         label <- trimws(value_label)
@@ -161,10 +161,13 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
         has_published_notation <- !is.na(.data$value_notation) | startsWith(label_prefix, "{") %in% TRUE
         # A plain title can start with a number even when the vocabulary defines no notation.
         same_title <- vocabulary_label_without_number(value_text) == label
-        numbered_standard <- is_educational_standard_field(profile_name) &
-          !is.na(vocabulary_label_number(value_text))
-        keep_notation <- !.data$value_is_annotation & !has_published_notation &
-          (same_title | (numbered_standard & is.na(label_prefix)))
+        saved_label <- .data$value_is_annotation %in% FALSE
+        standard_field <- is_educational_standard_field(profile_name)
+        # Older units already used saved numbers for educational standards without an annotation flag.
+        legacy_standard <- is.na(.data$value_is_annotation) & standard_field
+        numbered_standard <- standard_field & is.na(label_prefix) & !is.na(vocabulary_label_number(value_text))
+        keep_notation <- !has_published_notation &
+          ((saved_label & same_title) | ((saved_label | legacy_standard) & numbered_standard))
         dplyr::case_when(
           !is.na(value_id) & (label %in% "" | keep_notation) ~ value_text,
           .default = dplyr::coalesce(value_label, value_text)
@@ -174,7 +177,7 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
 
   saved_levels <-
     units_meta %>%
-    dplyr::filter(!is.na(value_id), !is.na(value), !.data$value_is_annotation,
+    dplyr::filter(!is.na(value_id), !is.na(value), .data$value_is_annotation %in% FALSE,
                   is.na(value_label) | value != as.character(value_label)) %>%
     dplyr::select(dplyr::all_of(profile_keys), value) %>%
     dplyr::distinct() %>%

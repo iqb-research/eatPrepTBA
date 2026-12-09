@@ -84,9 +84,14 @@ vocabulary_annotation_flags <- function(profile) {
   annotations
 }
 
+vocabulary_annotation_labels <- function(profile) {
+  rlang::`%||%`(profile[["value_annotation_label"]], rep(NA_character_, length(profile[["value_id"]])))
+}
+
 vocabulary_value_ids <- function(profile) {
   ids <- profile[["value_id"]]
-  ids[!(vocabulary_annotation_flags(profile) %in% FALSE)] <- NA_character_
+  can_resolve <- vocabulary_annotation_flags(profile) %in% FALSE | !is.na(vocabulary_annotation_labels(profile))
+  ids[!can_resolve] <- NA_character_
   ids
 }
 
@@ -179,10 +184,19 @@ add_vocabulary_notations <- function(units) {
     units[[column]] <- lapply(units[[column]], function(profile) {
       matches <- match(vocabulary_value_ids(profile), vocabulary$id)
       notation <- vocabulary$notation[matches]
+      annotation_labels <- vocabulary_annotation_labels(profile)
+      checked <- !is.na(annotation_labels) & !is.na(matches)
+      if (any(checked)) {
+        confirmed <- which(checked & profile$value_text == notation)
+        profile$value_text[confirmed] <- annotation_labels[confirmed]
+        profile$value_is_annotation[confirmed] <- FALSE
+        profile$value_annotation_label[checked] <- NA_character_
+      }
+
       legacy <- is_educational_standard_field(profile$profile_name)
       # Some older standards have a number in the label but no SKOS notation.
       notation[legacy] <- dplyr::coalesce(notation[legacy], vocabulary$label_number[matches[legacy]])
-      rows <- which(!is.na(notation))
+      rows <- which(!is.na(notation) & vocabulary_annotation_flags(profile) %in% FALSE)
       if (length(rows) == 0L) {
         return(profile)
       }

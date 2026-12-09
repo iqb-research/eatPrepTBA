@@ -181,7 +181,8 @@ test_that("add_metadata keeps saved numbers when vocabulary labels have none", {
     value_id = c(ids, ids[c(3, 1, 2, 3)]),
     value_text = c("3.1.1 Gespeicherter Prim\u00e4rstandard", "Alter Text",
                    "5 Gespeicherter Sekund\u00e4rstandard", "5 Leitidee Daten und Zufall", "1.1 Altes Thema",
-                   "II Zweiter Bereich", "L 5 Daten und Zufall")
+                   "II Zweiter Bereich", "L 5 Daten und Zufall"),
+    value_is_annotation = c(NA, NA, NA, FALSE, NA, FALSE, FALSE)
   )
   units <- tibble::tibble(
     ws_id = 1L, unit_id = 1L,
@@ -208,23 +209,25 @@ test_that("add_metadata keeps saved numbers when vocabulary labels have none", {
   }
 })
 
-test_that("add_metadata does not treat a manual annotation as a saved notation", {
+test_that("add_metadata needs a known vocabulary label to retain saved general notations", {
   id <- "https://w3id.org/iqb/v51/im/colors"
+  published_label <- "Farben"
   testthat::local_mocked_bindings(
     get_metadata_profile = function(url) {
       tibble::tibble(
         profile_name = "Thema", profile_type = "vocabulary", multiple = FALSE,
-        data = list(tibble::tibble(value_id = id, value_label = "Farben"))
+        data = list(tibble::tibble(value_id = id, value_label = factor(published_label)))
       )
     },
     .package = "eatPrepTBA"
   )
-  profiles <- lapply(c(TRUE, FALSE, NA), function(is_annotation) {
+  profiles <- Map(function(text, is_annotation) {
     tibble::tibble(
       profile_id = "example-profile", profile_name = "Thema", value_id = id,
-      value_text = "4 Farben", value_is_annotation = is_annotation
+      value_text = text, value_is_annotation = is_annotation
     )
-  })
+  }, c("6 Farben", "4 Farben", "8 Farben"), c(TRUE, FALSE, NA))
+  profiles[[4L]] <- dplyr::mutate(profiles[[3L]], value_text = "9 Farben", value_is_annotation = NULL)
   units <- tibble::tibble(
     ws_id = 1L, unit_id = seq_along(profiles),
     unit_profiles = profiles,
@@ -237,10 +240,26 @@ test_that("add_metadata does not treat a manual annotation as a saved notation",
 
   out <- add_metadata(units)
 
-  for (column in c("item_metadata", "unit_metadata")) {
-    expect_identical(vapply(out[[column]], function(row) row$Thema, character(1)),
-                     c("Farben", "4 Farben", "4 Farben"))
+  metadata <- extract_metadata(out)
+  for (scope in c("item", "unit")) {
+    rows <- out[[paste0(scope, "_metadata")]]
+    expect_identical(vapply(rows, function(row) row$Thema, character(1)),
+                     c("Farben", "4 Farben", "Farben", "Farben"))
+    profile <- metadata[[paste0(scope, "_md_profile")]]
+    expect_identical(levels(profile$metadata_levels[[1L]]$value_label), c("Farben", "4 Farben"))
   }
+
+  legacy <- units[4L, ]
+  attr(legacy, "ws_settings") <- attr(units, "ws_settings")
+  legacy_metadata <- add_metadata(legacy)
+  expect_identical(legacy_metadata$unit_metadata[[1L]]$Thema, "Farben")
+  expect_identical(legacy_metadata$item_metadata[[1L]]$Thema, "Farben")
+
+  published_label <- ""
+  blank_label <- add_metadata(legacy)
+  expect_identical(blank_label$unit_metadata[[1L]]$Thema, "9 Farben")
+  expect_identical(blank_label$item_metadata[[1L]]$Thema, "9 Farben")
+  expect_identical(levels(extract_metadata(blank_label)$unit_md_profile$metadata_levels[[1L]]$value_label), "")
 })
 
 test_that("metadata profile formatting keeps existing notations and brackets added notations", {

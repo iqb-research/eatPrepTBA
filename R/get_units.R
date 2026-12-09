@@ -30,8 +30,10 @@
 #' shared across the call and can be retried once after a temporary failure.
 #' A server-requested delay longer than the request timeout cancels the retry.
 #' Manual annotations in `value_text` are preserved as entered and identified
-#' by `value_is_annotation`. To repair a cached text with an unknown annotation
-#' flag, Studio must provide matching metadata that identifies the text as a label.
+#' by `value_is_annotation`. An annotation without a display text can be used as
+#' a notation when it matches the concept's published notation. To repair a
+#' cached text with an unknown annotation flag, Studio must provide matching
+#' metadata that identifies the text as a label.
 #' Saved texts are retained if no notation can be resolved.
 #' @return A tibble.
 #' @export
@@ -266,6 +268,13 @@ refresh_legacy_cached_metadata <- function(cached, current) {
       profile$value_text[recovered] <- current_profile$value_text[recovered]
       annotations[unknown] <- current_annotations[unknown]
       profile$value_is_annotation <- annotations
+
+      recovered_labels <- recovered & !is.na(current_profile$value_annotation_label)
+      if (any(recovered_labels)) {
+        annotation_labels <- vocabulary_annotation_labels(profile)
+        annotation_labels[recovered_labels] <- current_profile$value_annotation_label[recovered_labels]
+        profile$value_annotation_label <- annotation_labels
+      }
       profile
     }, cached[[column]][legacy], source$unit_metadata, cached_items)
   }

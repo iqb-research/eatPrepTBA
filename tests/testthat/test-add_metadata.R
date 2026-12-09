@@ -103,7 +103,8 @@ test_that("add_metadata keeps saved notations when the matching title starts wit
   )
 
   profile <- tibble::tibble(
-    profile_id = "example-profile", profile_name = "Einordnung", value_id = ids, value_text = saved
+    profile_id = "example-profile", profile_name = "Einordnung", value_id = ids, value_text = saved,
+    value_is_annotation = FALSE
   )
   units <- tibble::tibble(
     ws_id = 1L, unit_id = 1L,
@@ -398,7 +399,7 @@ test_that("read_entry_values keeps manual annotations alongside corresponding di
 test_that("read_entry_values treats Studio's saved SKOS notations as labels", {
   annotations <- c("5", "II", "L 5", "3.1")
   labels <- c("Leitidee Daten und Zufall", "Zweiter Bereich", "L 5 Schon nummeriert", "Standard D")
-  legacy_texts <- c("", "Zweiter Bereich", "\u00a0", "3.2 Standard D")
+  legacy_texts <- c(paste(annotations[1], labels[1]), "Zweiter Bereich", labels[3], "3.2 Standard D")
   entry <- list(
     value = lapply(seq_along(annotations), function(i) {
       list(
