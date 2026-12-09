@@ -262,6 +262,55 @@ test_that("add_metadata needs a known vocabulary label to retain saved general n
   expect_identical(levels(extract_metadata(blank_label)$unit_md_profile$metadata_levels[[1L]]$value_label), "")
 })
 
+test_that("add_metadata carries confirmed notation through workspace labels and factor levels", {
+  id <- "https://w3id.org/iqb/v51/im/colors"
+  workspace_labels <- c(plain = "Farben", embedded = "K Farben", renamed = "Farbnamen", numbered = "{N} Farben")
+  testthat::local_mocked_bindings(
+    prepare_profile_list = function(url, timeout = NULL) {
+      tibble::tibble(id = id, prefLabel.de = "Farben", notation = "K")
+    },
+    get_metadata_profile = function(url) {
+      tibble::tibble(
+        profile_name = "Thema", profile_type = "vocabulary", multiple = FALSE,
+        data = list(tibble::tibble(
+          value_id = id, value_label = factor(workspace_labels[[url]]),
+          value_notation = if (url == "numbered") "N" else NA_character_
+        ))
+      )
+    },
+    .package = "eatPrepTBA"
+  )
+
+  workspaces <- names(workspace_labels)
+  profiles <- lapply(workspaces, function(url) {
+    tibble::tibble(profile_id = url, profile_name = "Thema", value_id = id,
+                   value_text = "Farben", value_is_annotation = FALSE)
+  })
+  units <- tibble::tibble(
+    ws_id = seq_along(workspaces), unit_id = seq_along(workspaces), unit_profiles = profiles,
+    items_profiles = lapply(profiles, function(profile) dplyr::mutate(profile, item_no = 1L)),
+    items_list = list(tibble::tibble(item_no = 1L, item_id = "item-1"))
+  )
+  attr(units, "ws_settings") <- tibble::tibble(
+    ws_id = seq_along(workspaces), unit_md_profile = workspaces, item_md_profile = workspaces
+  )
+
+  units <- add_vocabulary_notations(units)
+  expect_identical(vapply(units$unit_profiles, function(x) x$value_text, character(1)), rep("K Farben", 4L))
+
+  out <- add_metadata(units)
+  metadata <- extract_metadata(out)
+  expected <- c("K Farben", "K Farben", "K Farbnamen", "{N} Farben")
+  for (scope in c("item", "unit")) {
+    rows <- out[[paste0(scope, "_metadata")]]
+    expect_identical(vapply(rows, function(row) row$Thema, character(1)), expected)
+    definitions <- metadata[[paste0(scope, "_md_profile")]]
+    expect_identical(lapply(definitions$metadata_levels, function(x) levels(x$value_label)), list(
+      c("Farben", "K Farben"), "K Farben", c("Farbnamen", "K Farbnamen"), "{N} Farben"
+    ))
+  }
+})
+
 test_that("metadata profile formatting keeps existing notations and brackets added notations", {
   vocabulary_url <- "https://w3id.org/iqb/v51/im/"
   testthat::local_mocked_bindings(

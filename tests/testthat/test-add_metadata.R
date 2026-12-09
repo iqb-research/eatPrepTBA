@@ -392,11 +392,11 @@ test_that("read_entry_values keeps manual annotations alongside corresponding di
 
   values <- eatPrepTBA:::read_entry_values(entry)
 
-  expect_identical(values$value_text, c(annotations[1:2], legacy_texts[3], annotations[4]))
-  expect_identical(values$value_is_annotation, c(TRUE, TRUE, FALSE, TRUE))
+  expect_identical(values$value_text, annotations)
+  expect_identical(values$value_is_annotation, rep(TRUE, length(annotations)))
 })
 
-test_that("read_entry_values treats Studio's saved SKOS notations as labels", {
+test_that("read_entry_values keeps potential notations until the concept can confirm them", {
   annotations <- c("5", "II", "L 5", "3.1")
   labels <- c("Leitidee Daten und Zufall", "Zweiter Bereich", "L 5 Schon nummeriert", "Standard D")
   legacy_texts <- c(paste(annotations[1], labels[1]), "Zweiter Bereich", labels[3], "3.2 Standard D")
@@ -413,11 +413,12 @@ test_that("read_entry_values treats Studio's saved SKOS notations as labels", {
 
   values <- eatPrepTBA:::read_entry_values(entry)
 
-  expect_identical(values$value_text, c(paste(annotations[1], labels[1]), legacy_texts[2], labels[3], legacy_texts[4]))
-  expect_identical(values$value_is_annotation, rep(FALSE, length(annotations)))
+  expect_identical(values$value_text, annotations)
+  expect_identical(values$value_is_annotation, rep(TRUE, length(annotations)))
+  expect_identical(values$value_annotation_label, c(legacy_texts[1:3], labels[4]))
 })
 
-test_that("read_entry_values uses display text to identify single-letter notations", {
+test_that("read_entry_values keeps annotation-only display texts as notes", {
   annotations <- c("A", "K", "K", " B ", "")
   labels <- c("Standard A", "Standard B", "Standard C", "Standard D", "  Standard E  ")
   legacy_texts <- c("A Standard A", "Standard B", "K", "", "")
@@ -434,8 +435,9 @@ test_that("read_entry_values uses display text to identify single-letter notatio
 
   values <- eatPrepTBA:::read_entry_values(entry)
 
-  expect_identical(values$value_text, c(legacy_texts[1:3], annotations[4], labels[5]))
-  expect_identical(values$value_is_annotation, c(FALSE, FALSE, TRUE, TRUE, FALSE))
+  expect_identical(values$value_text, c(annotations[1:4], labels[5]))
+  expect_identical(values$value_is_annotation, c(TRUE, TRUE, TRUE, TRUE, FALSE))
+  expect_identical(values$value_annotation_label, c(legacy_texts[1:2], NA_character_, labels[4], NA_character_))
 })
 
 test_that("read_items_profiles uses vocabulary-specific texts for multiple choices", {

@@ -46,7 +46,7 @@ get_metadata_profile <- function(url) {
     profile_read <-
       profile_read %>%
       dplyr::mutate(
-        notation = dplyr::na_if(trimws(notation), ""),
+        notation = dplyr::na_if(trim_vocabulary_text(notation), ""),
         prefLabel.de = dplyr::case_when(
           is.na(notation) | is.na(prefLabel.de) | trimws(prefLabel.de) %in% "" |
             has_vocabulary_notation(prefLabel.de, notation) ~ prefLabel.de,
@@ -79,7 +79,7 @@ get_metadata_profile <- function(url) {
 narrow_profile_list <- function(x) {
   purrr::map(x, function(x) {
     if (!is.null(x$notation)) {
-      notation <- trimws(as.character(unlist(x$notation, use.names = FALSE)))
+      notation <- trim_vocabulary_text(as.character(unlist(x$notation, use.names = FALSE)))
       x$notation <- notation[!is.na(notation) & nzchar(notation)][1L]
     }
 

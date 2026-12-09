@@ -3,6 +3,10 @@ is_educational_standard_field <- function(profile_name) {
   !is.na(profile_name) & stringr::str_detect(profile_name, pattern)
 }
 
+trim_vocabulary_text <- function(text) {
+  trimws(text, whitespace = "[\\h\\v]")
+}
+
 # Keep a separator before label text distinct from punctuation inside a code.
 vocabulary_notation_boundary <- "(?::(?![0-9])|\\.(?=\\s|$)|(?=\\s|$))"
 
@@ -17,7 +21,7 @@ vocabulary_number_prefix <- function(text, extended = TRUE) {
     formats <- c(formats, paste0("[A-Z]+\\s*", decimal), roman)
   }
   stringr::str_extract(
-    trimws(text),
+    trim_vocabulary_text(text),
     paste0("^(?:", paste(formats, collapse = "|"), ")", vocabulary_notation_boundary)
   )
 }
@@ -31,13 +35,13 @@ vocabulary_label_number <- function(text) {
 }
 
 vocabulary_label_without_number <- function(text, prefix = vocabulary_number_prefix(text)) {
-  text <- trimws(text)
-  trimws(substring(text, nchar(prefix) + 1L))
+  text <- trim_vocabulary_text(text)
+  trim_vocabulary_text(substring(text, nchar(prefix) + 1L))
 }
 
 has_vocabulary_notation <- function(text, notation) {
-  text <- trimws(text)
-  notation <- trimws(notation)
+  text <- trim_vocabulary_text(text)
+  notation <- trim_vocabulary_text(notation)
   has_prefix <- function(prefix) {
     rest <- substring(text, nchar(prefix) + 1L)
     startsWith(text, prefix) & stringr::str_detect(rest, paste0("^", vocabulary_notation_boundary))
@@ -48,12 +52,13 @@ has_vocabulary_notation <- function(text, notation) {
 }
 
 remove_vocabulary_notation <- function(text, notation) {
-  text <- trimws(text)
+  text <- trim_vocabulary_text(text)
+  notation <- trim_vocabulary_text(notation)
   matched <- which(has_vocabulary_notation(text, notation))
   prefix <- notation[matched]
   braced <- startsWith(text[matched], paste0("{", prefix, "}"))
   remainder <- substring(text[matched], nchar(prefix) + 2L * braced + 1L)
-  text[matched] <- trimws(sub("^[.:]", "", remainder))
+  text[matched] <- trim_vocabulary_text(sub("^[.:]", "", remainder))
   text
 }
 
@@ -65,8 +70,8 @@ read_vocabulary_notations <- function(url) {
 
     tibble::tibble(
       id = as.character(vocabulary[["id"]]),
-      label = dplyr::na_if(trimws(labels), ""),
-      notation = dplyr::na_if(trimws(notation), ""),
+      label = dplyr::na_if(trim_vocabulary_text(labels), ""),
+      notation = dplyr::na_if(trim_vocabulary_text(notation), ""),
       label_number = vocabulary_label_number(labels)
     ) %>%
       dplyr::filter(!is.na(id), nzchar(id))
@@ -97,7 +102,7 @@ vocabulary_value_ids <- function(profile) {
 
 repair_vocabulary_text <- function(text, label, notation, field, legacy,
                                    vocabulary_url, published_codes, published_values) {
-  text[trimws(text) %in% ""] <- NA_character_
+  text[trim_vocabulary_text(text) %in% ""] <- NA_character_
   text <- dplyr::coalesce(text, label)
   label_title <- remove_vocabulary_notation(label, notation)
   title_start <- paste0(label_title, " ")
@@ -131,7 +136,7 @@ repair_vocabulary_text <- function(text, label, notation, field, legacy,
     extended_title <- !is.na(label_title) & nzchar(label_title) &
       (startsWith(title, title_start) | (!is.na(field) & startsWith(field_title, title_start)))
     legacy_mismatch <- legacy & !has_current & !is.na(vocabulary_label_number(notation)) &
-      !is.na(vocabulary_label_number(text)) & !startsWith(trimws(text), label)
+      !is.na(vocabulary_label_number(text)) & !startsWith(trim_vocabulary_text(text), label)
 
     # Stripping an explicit stale prefix can reveal another one. Recheck until the text stabilizes.
     repaired <- dplyr::case_when(
@@ -142,7 +147,7 @@ repair_vocabulary_text <- function(text, label, notation, field, legacy,
     )
     unnumbered <- !has_vocabulary_notation(repaired, notation)
     repaired[unnumbered] <- dplyr::if_else(is.na(repaired[unnumbered]), notation[unnumbered],
-                                          paste(notation[unnumbered], trimws(repaired[unnumbered])))
+                                          paste(notation[unnumbered], trim_vocabulary_text(repaired[unnumbered])))
     if (identical(repaired, text)) {
       return(repaired)
     }
@@ -187,7 +192,7 @@ add_vocabulary_notations <- function(units) {
       annotation_labels <- vocabulary_annotation_labels(profile)
       checked <- !is.na(annotation_labels) & !is.na(matches)
       if (any(checked)) {
-        confirmed <- which(checked & profile$value_text == notation)
+        confirmed <- which(checked & trim_vocabulary_text(profile$value_text) == notation)
         profile$value_text[confirmed] <- annotation_labels[confirmed]
         profile$value_is_annotation[confirmed] <- FALSE
         profile$value_annotation_label[checked] <- NA_character_
@@ -201,17 +206,31 @@ add_vocabulary_notations <- function(units) {
         return(profile)
       }
 
+      if (!tibble::has_name(profile, "value_resolved_notation")) {
+        profile$value_resolved_notation <- NA_character_
+      }
       matched <- matches[rows]
+      labels <- vocabulary$label[matched]
+      text <- profile$value_text[rows]
+      previous_notation <- profile$value_resolved_notation[rows]
+      current_notation <- notation[rows]
+      # Use the previously resolved code when a vocabulary renumbers a concept.
+      longer_current_prefix <- has_vocabulary_notation(text, current_notation) &
+        nchar(current_notation) > nchar(previous_notation)
+      renumbered <- which(previous_notation != current_notation & has_vocabulary_notation(text, previous_notation) &
+                            !longer_current_prefix & !((trim_vocabulary_text(text) == labels) %in% TRUE))
+      text[renumbered] <- remove_vocabulary_notation(text[renumbered], previous_notation[renumbered])
       profile$value_text[rows] <- repair_vocabulary_text(
-        text = profile$value_text[rows],
-        label = vocabulary$label[matched],
-        notation = notation[rows],
+        text = text,
+        label = labels,
+        notation = current_notation,
         field = stringr::str_replace_all(profile$profile_name[rows], "_", " "),
         legacy = legacy[rows],
         vocabulary_url = vocabulary$vocabulary_url[matched],
         published_codes = published_codes,
         published_values = published_values
       )
+      profile$value_resolved_notation[rows] <- current_notation
       profile
     })
   }

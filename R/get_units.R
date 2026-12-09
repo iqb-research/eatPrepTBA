@@ -30,8 +30,10 @@
 #' shared across the call and can be retried once after a temporary failure.
 #' A server-requested delay longer than the request timeout cancels the retry.
 #' Manual annotations in `value_text` are preserved as entered and identified
-#' by `value_is_annotation`. An annotation without a display text can be used as
-#' a notation when it matches the concept's published notation. To repair a
+#' by `value_is_annotation`. Studio also stores notations in the annotation
+#' field. The concept's published notation confirms these values independently
+#' of the display text. A display showing only the annotation is kept as a note.
+#' Resolved notations are recorded in `value_resolved_notation`. To repair a
 #' cached text with an unknown annotation flag, Studio must provide matching
 #' metadata that identifies the text as a label.
 #' Saved texts are retained if no notation can be resolved.
@@ -222,7 +224,10 @@ refresh_legacy_cached_metadata <- function(cached, current) {
   }
 
   legacy <- Reduce(`|`, lapply(cached[profile_columns], function(profiles) {
-    vapply(profiles, function(profile) anyNA(vocabulary_annotation_flags(profile)), logical(1))
+    vapply(profiles, function(profile) {
+      flags <- vocabulary_annotation_flags(profile)
+      anyNA(flags) || (!tibble::has_name(profile, "value_resolved_notation") && any(flags %in% FALSE))
+    }, logical(1))
   }))
   if (!any(legacy)) {
     return(cached)
@@ -242,7 +247,9 @@ refresh_legacy_cached_metadata <- function(cached, current) {
     cached[[column]][legacy] <- Map(function(profile, raw_metadata, items) {
       annotations <- vocabulary_annotation_flags(profile)
       unknown <- is.na(annotations)
-      if (length(raw_metadata) == 0L || !any(unknown)) {
+      has_resolved_notation <- tibble::has_name(profile, "value_resolved_notation")
+      needs_annotation_check <- unknown | (!has_resolved_notation & annotations %in% FALSE)
+      if (length(raw_metadata) == 0L || !any(needs_annotation_check)) {
         return(profile)
       }
 
@@ -264,11 +271,19 @@ refresh_legacy_cached_metadata <- function(cached, current) {
 
       # Recover annotations while retaining the saved labels and their resolved notations.
       current_annotations <- current_profile$value_is_annotation
-      recovered <- unknown & current_annotations
+      recovered <- needs_annotation_check & current_annotations
+      cached_text <- trim_vocabulary_text(profile$value_text)
+      current_text <- trim_vocabulary_text(current_profile$value_text)
+      # The same concept ID alone cannot distinguish a saved label from a manual note.
+      label_match <- cached_text == current_text | vocabulary_label_without_number(cached_text) == current_text
+      known_label <- unknown & !current_annotations & (label_match %in% TRUE | is.na(cached_text) | !nzchar(cached_text))
       profile$value_text[recovered] <- current_profile$value_text[recovered]
-      annotations[unknown] <- current_annotations[unknown]
+      annotations[recovered | known_label] <- current_annotations[recovered | known_label]
       profile$value_is_annotation <- annotations
 
+      if (has_resolved_notation) {
+        profile$value_resolved_notation[recovered] <- NA_character_
+      }
       recovered_labels <- recovered & !is.na(current_profile$value_annotation_label)
       if (any(recovered_labels)) {
         annotation_labels <- vocabulary_annotation_labels(profile)

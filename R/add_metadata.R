@@ -155,21 +155,33 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
       } else {
         NA
       },
+      value_resolved_notation = if ("value_resolved_notation" %in% names(.)) {
+        .data$value_resolved_notation
+      } else {
+        NA_character_
+      },
       value = {
-        label <- trimws(value_label)
+        label <- trim_vocabulary_text(value_label)
         label_prefix <- vocabulary_number_prefix(label)
-        has_published_notation <- !is.na(.data$value_notation) | startsWith(label_prefix, "{") %in% TRUE
+        saved_label <- .data$value_is_annotation %in% FALSE
+        notation <- dplyr::if_else(saved_label, .data$value_resolved_notation, NA_character_)
+        has_published_notation <- !is.na(.data$value_notation) | startsWith(label_prefix, "{") %in% TRUE |
+          has_vocabulary_notation(label, notation)
+        use_resolved_notation <- !has_published_notation & !is.na(notation) & !is.na(value_id)
+        saved_resolved_label <- has_vocabulary_notation(value_text, notation) &
+          remove_vocabulary_notation(value_text, notation) == label
         # A plain title can start with a number even when the vocabulary defines no notation.
         same_title <- vocabulary_label_without_number(value_text) == label
-        saved_label <- .data$value_is_annotation %in% FALSE
         standard_field <- is_educational_standard_field(profile_name)
         # Older units already used saved numbers for educational standards without an annotation flag.
         legacy_standard <- is.na(.data$value_is_annotation) & standard_field
         numbered_standard <- standard_field & is.na(label_prefix) & !is.na(vocabulary_label_number(value_text))
-        keep_notation <- !has_published_notation &
+        keep_notation <- !has_published_notation & is.na(notation) &
           ((saved_label & same_title) | ((saved_label | legacy_standard) & numbered_standard))
         dplyr::case_when(
           !is.na(value_id) & (label %in% "" | keep_notation) ~ value_text,
+          use_resolved_notation & saved_resolved_label ~ value_text,
+          use_resolved_notation & !is.na(label) ~ paste(notation, label),
           .default = dplyr::coalesce(value_label, value_text)
         )
       }

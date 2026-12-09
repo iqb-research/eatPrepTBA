@@ -74,6 +74,12 @@ test_that("get_units preserves manual annotations and repairs legacy cached voca
   expect_identical(repaired$items_profiles[[1]]$value_text, expected)
   expect_identical(repaired$items_profiles[[1]]$value_is_annotation, c(FALSE, FALSE))
 
+  different_text <- legacy
+  different_text$items_profiles[[1]]$value_text[1L] <- annotation
+  unverified <- get_units(workspace, units = different_text)
+  expect_identical(unverified$items_profiles[[1]]$value_text, c(annotation, expected[2L]))
+  expect_identical(unverified$items_profiles[[1]]$value_is_annotation, c(NA, FALSE))
+
   item_annotations <- c("First item annotation", "Second item annotation")
   for (i in seq_along(item_annotations)) {
     unit$metadata$items[[i]]$profiles <- list(leitidee_profile(
