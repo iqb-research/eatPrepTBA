@@ -3,15 +3,27 @@ is_educational_standard_field <- function(profile_name) {
   !is.na(profile_name) & stringr::str_detect(profile_name, pattern)
 }
 
-vocabulary_number_prefix <- function(text) {
+# Keep a separator before label text distinct from punctuation inside a code.
+vocabulary_notation_boundary <- "(?::(?![0-9])|\\.(?=\\s|$)|(?=\\s|$))"
+
+vocabulary_number_prefix <- function(text, extended = TRUE) {
+  decimal <- "[0-9]+(?:\\.[0-9]+)*[[:alpha:]]?"
+  formats <- c("\\{[^{}]+\\}", decimal)
+  if (extended) {
+    roman <- paste0(
+      "(?=[IVXLCDM])M{0,3}(?:CM|CD|D?C{0,3})",
+      "(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})"
+    )
+    formats <- c(formats, paste0("[A-Z]+\\s*", decimal), roman)
+  }
   stringr::str_extract(
     trimws(text),
-    "^(?:\\{[^{}]+\\}|[0-9]+(?:\\.[0-9]+)*[[:alpha:]]?)[.:]?(?=\\s|$)"
+    paste0("^(?:", paste(formats, collapse = "|"), ")", vocabulary_notation_boundary)
   )
 }
 
 vocabulary_label_number <- function(text) {
-  prefix <- stringr::str_remove(vocabulary_number_prefix(text), "[.:]$")
+  prefix <- stringr::str_remove(vocabulary_number_prefix(text, extended = FALSE), "[.:]$")
   stringr::str_remove_all(prefix, "[{}]")
 }
 
@@ -25,7 +37,7 @@ has_vocabulary_notation <- function(text, notation) {
   notation <- trimws(notation)
   has_prefix <- function(prefix) {
     rest <- substring(text, nchar(prefix) + 1L)
-    startsWith(text, prefix) & stringr::str_detect(rest, "^[.:]?(?:\\s|$)")
+    startsWith(text, prefix) & stringr::str_detect(rest, paste0("^", vocabulary_notation_boundary))
   }
 
   !is.na(text) & !is.na(notation) & notation != "" &
@@ -90,13 +102,16 @@ add_vocabulary_notations <- function(units) {
       text <- dplyr::coalesce(text, label)
       notation <- notation[rows]
 
-      # Only replace a stale prefix if the title matches the vocabulary label.
+      # A saved title may omit the field name shown in the vocabulary label.
       # Older standards can also contain a text copied from another selection.
       title <- vocabulary_label_without_number(text)
+      field <- stringr::str_replace_all(profile$profile_name[rows], "_", " ")
+      same_title <- title == label | (!is.na(field) & paste(field, title) == label)
       legacy_mismatch <- legacy[rows] & !is.na(vocabulary_label_number(notation)) &
+        !is.na(vocabulary_label_number(text)) &
         !startsWith(trimws(text), label)
       wrong_number <- !is.na(title) & !is.na(label) & !has_vocabulary_notation(text, notation) &
-        (title == label | legacy_mismatch)
+        (same_title | legacy_mismatch)
       text[wrong_number] <- label[wrong_number]
 
       unnumbered <- !has_vocabulary_notation(text, notation)

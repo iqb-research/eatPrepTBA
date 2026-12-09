@@ -137,15 +137,17 @@ add_profile <- function(unit_items, units, md_profile, profiles, extra_columns =
                                      group_cols = c("ws_id", "unit_id", extra_columns)) %>%
     dplyr::left_join(metadata, by = dplyr::join_by(!!! c("profile_name", "value_id", md_profile))) %>%
     dplyr::mutate(
-      value = dplyr::case_when(
-        !is.na(value_id) &
-          (trimws(value_label) %in% "" |
-             (!is.na(vocabulary_label_number(value_text)) &
-                is.na(vocabulary_label_number(value_label)) &
-                (is_educational_standard_field(profile_name) |
-                   vocabulary_label_without_number(value_text) == trimws(value_label)))) ~ value_text,
-        .default = dplyr::coalesce(value_label, value_text)
-      )
+      value = {
+        label <- trimws(value_label)
+        same_title <- vocabulary_label_without_number(value_text) == label
+        numbered_standard <- is_educational_standard_field(profile_name) &
+          !is.na(vocabulary_label_number(value_text))
+        keep_notation <- is.na(vocabulary_number_prefix(label)) & (same_title | numbered_standard)
+        dplyr::case_when(
+          !is.na(value_id) & (label %in% "" | keep_notation) ~ value_text,
+          .default = dplyr::coalesce(value_label, value_text)
+        )
+      }
     ) %>%
     dplyr::select(dplyr::all_of(c("ws_id", "unit_id", extra_columns, "profile_name", "value"))) %>%
     tidyr::pivot_wider(names_from = profile_name, values_from = value, values_fn = list) %>%

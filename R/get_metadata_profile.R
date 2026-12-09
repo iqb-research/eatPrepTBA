@@ -104,9 +104,24 @@ prepare_profile_list <- function(url, timeout = NULL) {
     request <- httr2::request(url) %>%
       httr2::req_url_path_append("index.json")
     if (!is.null(timeout)) {
+      retry_after <- function(response) {
+        pmax(0, suppressWarnings(httr2::resp_retry_after(response)))
+      }
       request <- request %>%
         httr2::req_timeout(timeout) %>%
-        httr2::req_retry(max_tries = 2L, retry_on_failure = TRUE)
+        httr2::req_retry(
+          max_tries = 2L,
+          retry_on_failure = TRUE,
+          is_transient = function(response) {
+            if (!httr2::resp_status(response) %in% c(429L, 503L)) {
+              return(FALSE)
+            }
+            # Let the caller handle the failure if the server requests a longer wait.
+            delay <- retry_after(response)
+            is.na(delay) || delay <= timeout
+          },
+          after = retry_after
+        )
     }
 
     request %>%

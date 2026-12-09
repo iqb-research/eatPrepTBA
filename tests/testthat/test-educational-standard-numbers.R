@@ -2,7 +2,7 @@ test_that("get_units resolves vocabulary numbers by ID in fresh and cached Studi
   vocabulary_url <- "https://w3id.org/iqb/v12/s1/"
   ids <- paste0(vocabulary_url, c("r6c", "q9d", "c9p", "missing"))
   classification_url <- "https://w3id.org/iqb/v51/im/"
-  classification_ids <- paste0(classification_url, c("8.01", "roman", "plain"))
+  classification_ids <- paste0(classification_url, c("8.01", "roman", "plain", "z4s", "annotation"))
   entry <- function(id, label, value_ids, value_labels) {
     list(
       id = id,
@@ -17,11 +17,11 @@ test_that("get_units resolves vocabulary numbers by ID in fresh and cached Studi
     "s6", "Bildungsstandards sekund\u00e4r", ids[2:4],
     c("Sekund\u00e4rer Standard", "5. Schon nummerierter Standard", "Unbekannter Standard")
   )
-  leitidee <- entry("iqb_competence", "Leitidee", ids[3], "Leitidee Daten und Zufall")
+  leitidee <- entry("iqb_competence", "Leitidee", classification_ids[4], "5:Leitidee Daten und Zufall")
   other <- entry("topic", "Thema", ids[1], "Weitere Bezeichnung")
   classification <- entry(
-    "classification", "Einordnung", classification_ids,
-    c("Daten und Zufall", "II Bereits nummeriert", "Mehrere Varianten")
+    "classification", "Einordnung", classification_ids[c(1:3, 5)],
+    c("Daten und Zufall", "II Bereits nummeriert", "Mehrere Varianten", "I read every day")
   )
   external_id <- "https://example.org/vocabulary/5"
   external <- entry("external", "Externes Vokabular", external_id, "Externer Eintrag")
@@ -54,8 +54,9 @@ test_that("get_units resolves vocabulary numbers by ID in fresh and cached Studi
       vocabulary_calls <<- c(vocabulary_calls, url)
       if (url == expected_urls[2]) {
         return(tibble::tibble(
-          id = classification_ids, notation = c("L 5", "II", NA_character_),
-          prefLabel.de = c("Daten und Zufall", "Zweiter Bereich", "2 Varianten")
+          id = classification_ids, notation = c("L 5", "II", NA_character_, "5", "7"),
+          prefLabel.de = c("Daten und Zufall", "Bereits nummeriert", "2 Varianten",
+                           "Leitidee Daten und Zufall", "Read every day")
         ))
       }
       if (!standards_available) stop("Vocabulary unavailable")
@@ -81,15 +82,18 @@ test_that("get_units resolves vocabulary numbers by ID in fresh and cached Studi
     "3.1.1 Prim\u00e4rer Standard", "1.1.1.2 Sekund\u00e4rer Standard",
     "5. Schon nummerierter Standard", "Unbekannter Standard", "3.1.1 Weitere Bezeichnung"
   ))
-  expect_equal(units$unit_profiles[[1]]$value_id, c(ids[3], classification_ids, external_id))
+  expect_equal(units$unit_profiles[[1]]$value_id, c(classification_ids[c(4, 1:3, 5)], external_id))
   expect_equal(units$unit_profiles[[1]]$value_text, c(
-    "5 Leitidee Daten und Zufall", "L 5 Daten und Zufall", "II Bereits nummeriert",
-    "Mehrere Varianten", "Externer Eintrag"
+    "5:Leitidee Daten und Zufall", "L 5 Daten und Zufall", "II Bereits nummeriert",
+    "Mehrere Varianten", "7 I read every day", "Externer Eintrag"
   ))
   expect_equal(sort(vocabulary_calls), sort(expected_urls))
 
   unit_profiles <- units$unit_profiles
-  units$unit_profiles[[1]]$value_text[2] <- "4 Daten und Zufall"
+  unit_profiles[[1]]$value_text[1] <- "5 Leitidee Daten und Zufall"
+  units$unit_profiles[[1]]$value_text[1:3] <- c(
+    "4 Daten und Zufall", "L 4 Daten und Zufall", "III. Bereits nummeriert"
+  )
   units$items_profiles[[1]]$value_text[1:3] <- c("Gespeicherter Standard", " ", "3.4 Ignorierter Standard")
   updated <- get_units(workspace, units = units)
 
@@ -99,6 +103,10 @@ test_that("get_units resolves vocabulary numbers by ID in fresh and cached Studi
   expect_equal(updated$unit_profiles, unit_profiles)
   expect_equal(sort(vocabulary_calls), sort(rep(expected_urls, 2)))
 
+  updated_again <- get_units(workspace, units = updated)
+  expect_equal(updated_again$unit_profiles, updated$unit_profiles)
+  expect_equal(updated_again$items_profiles, updated$items_profiles)
+
   standards_available <- FALSE
   unresolved <- suppressWarnings(get_units(workspace))
 
@@ -107,34 +115,38 @@ test_that("get_units resolves vocabulary numbers by ID in fresh and cached Studi
     "Unbekannter Standard", "Weitere Bezeichnung"
   ))
   expect_equal(unresolved$unit_profiles[[1]]$value_text, c(
-    "Leitidee Daten und Zufall", "L 5 Daten und Zufall", "II Bereits nummeriert",
-    "Mehrere Varianten", "Externer Eintrag"
+    "5:Leitidee Daten und Zufall", "L 5 Daten und Zufall", "II Bereits nummeriert",
+    "Mehrere Varianten", "7 I read every day", "Externer Eintrag"
   ))
-  expect_equal(sort(vocabulary_calls), sort(rep(expected_urls, 3)))
+  expect_equal(sort(vocabulary_calls), sort(rep(expected_urls, 4)))
 })
 
 test_that("add_metadata keeps saved numbers when vocabulary labels have none", {
-  fields <- c("Bildungsstandard_prim\u00e4r", "Bildungsstandards_sekund\u00e4r", "Leitidee", "Thema")
+  fields <- c("Bildungsstandard_prim\u00e4r", "Bildungsstandards_sekund\u00e4r", "Leitidee", "Thema",
+              "Kompetenzbereich", "Einordnung")
   ids <- paste0("https://w3id.org/iqb/v12/s1/", c("r6c", "q9d", "c9p"))
   testthat::local_mocked_bindings(
     get_metadata_profile = function(url) {
       tibble::tibble(
-        profile_name = fields, profile_type = "vocabulary", multiple = c(FALSE, TRUE, FALSE, FALSE),
+        profile_name = fields, profile_type = "vocabulary", multiple = seq_along(fields) == 2L,
         data = list(
           tibble::tibble(value_id = ids[1], value_label = "Prim\u00e4rer Vokabulartext"),
           tibble::tibble(value_id = ids[2:3], value_label = c("{1.1.1.2} Sekund\u00e4rer Vokabulartext", "Weiterer Vokabulartext")),
           tibble::tibble(value_id = ids[3], value_label = "Leitidee Daten und Zufall"),
-          tibble::tibble(value_id = ids[1], value_label = "Neues Thema")
+          tibble::tibble(value_id = ids[1], value_label = "Neues Thema"),
+          tibble::tibble(value_id = ids[2], value_label = "Zweiter Bereich"),
+          tibble::tibble(value_id = ids[3], value_label = "Daten und Zufall")
         )
       )
     },
     .package = "eatPrepTBA"
   )
   profile <- tibble::tibble(
-    profile_id = "example-profile", profile_name = fields[c(1, 2, 2, 3, 4)],
-    value_id = c(ids, ids[3], ids[1]),
+    profile_id = "example-profile", profile_name = fields[c(1, 2, 2, 3:6)],
+    value_id = c(ids, ids[c(3, 1, 2, 3)]),
     value_text = c("3.1.1 Gespeicherter Prim\u00e4rstandard", "Alter Text",
-                   "5 Gespeicherter Sekund\u00e4rstandard", "5 Leitidee Daten und Zufall", "1.1 Altes Thema")
+                   "5 Gespeicherter Sekund\u00e4rstandard", "5 Leitidee Daten und Zufall", "1.1 Altes Thema",
+                   "II Zweiter Bereich", "L 5 Daten und Zufall")
   )
   units <- tibble::tibble(
     ws_id = 1L, unit_id = 1L,
@@ -156,6 +168,8 @@ test_that("add_metadata keeps saved numbers when vocabulary labels have none", {
     ))
     expect_equal(row[[fields[3]]], "5 Leitidee Daten und Zufall")
     expect_equal(row[[fields[4]]], "Neues Thema")
+    expect_equal(row[[fields[5]]], "II Zweiter Bereich")
+    expect_equal(row[[fields[6]]], "L 5 Daten und Zufall")
   }
 })
 
@@ -170,10 +184,11 @@ test_that("metadata profile formatting keeps existing notations and brackets add
   )
   testthat::local_mocked_bindings(
     prepare_profile_list = function(url) tibble::tibble(
-      id = paste0(vocabulary_url, c("five", "roman", "multiword", "empty", "duplicate")),
-      notation = c("5", "II", "L 5", "", NA_character_),
+    id = paste0(vocabulary_url, c("five", "roman", "multiword", "empty", "duplicate", "compact", "leading")),
+    notation = c("5", "II", "L 5", "", NA_character_, "5", "5.1"),
       prefLabel.de = c(
-        "Leitidee Daten und Zufall", "II. Zweiter Bereich", "L 5 Schon nummeriert", "Ohne Nummer", "Ohne Nummer"
+      "Leitidee Daten und Zufall", "II. Zweiter Bereich", "L 5 Schon nummeriert", "Ohne Nummer", "Ohne Nummer",
+      "5:Leitidee Daten und Zufall", "5.1 Erster Unterbereich"
       )
     ),
     .package = "eatPrepTBA"
@@ -181,6 +196,14 @@ test_that("metadata profile formatting keeps existing notations and brackets add
 
   profile <- get_metadata_profile("example-profile")
   expect_equal(as.character(profile$data[[1]]$value_label), c(
-    "{5} Leitidee Daten und Zufall", "II. Zweiter Bereich", "L 5 Schon nummeriert", "Ohne Nummer", "Ohne Nummer"
+    "{5} Leitidee Daten und Zufall", "II. Zweiter Bereich", "L 5 Schon nummeriert", "Ohne Nummer", "Ohne Nummer",
+    "5:Leitidee Daten und Zufall", "5.1 Erster Unterbereich"
   ))
+})
+
+test_that("compact colons delimit notations without matching longer codes", {
+  expect_identical(
+    has_vocabulary_notation(c("5:Leitidee", "5.1 Leitidee", "5:1 Leitidee"), "5"),
+    c(TRUE, FALSE, FALSE)
+  )
 })

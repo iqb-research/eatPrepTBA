@@ -27,7 +27,8 @@
 #' of a [Leitidee](https://iqb-vocabs.github.io/p71/)) are resolved by concept ID
 #' in `unit_profiles` and `items_profiles`. This also applies when the Studio
 #' profile hides the notation in its interface. Each vocabulary lookup is
-#' shared across the call, with a retry on temporary connection failures.
+#' shared across the call and can be retried once after a temporary failure.
+#' A server-requested delay longer than the request timeout cancels the retry.
 #' Saved texts are retained if no notation can be resolved.
 #' @return A tibble.
 #' @export
