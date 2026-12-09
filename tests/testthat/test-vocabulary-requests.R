@@ -49,7 +49,7 @@ test_that("vocabulary requests abandon long backoffs and stop after two attempts
   url <- "https://w3id.org/iqb/v51/im"
   attempts <- 0L
   waits <- numeric()
-  response <- httr2::response(status_code = 503L, headers = list("Retry-After" = "3600"))
+  response <- NULL
 
   testthat::local_mocked_bindings(
     req_perform1 = function(...) {
@@ -62,13 +62,23 @@ test_that("vocabulary requests abandon long backoffs and stop after two attempts
     .package = "httr2"
   )
 
-  expect_null(read_vocabulary_notations(url))
-  expect_identical(attempts, 1L)
-  expect_length(waits, 0L)
+  expect_retry <- function(retry_after, expected_attempts, expected_waits, date = NULL) {
+    attempts <<- 0L
+    waits <<- numeric()
+    headers <- list("Retry-After" = retry_after)
+    headers$Date <- date
+    response <<- httr2::new_response(
+      method = "GET", url = url, status_code = 503L, headers = headers, body = raw()
+    )
 
-  attempts <- 0L
-  response <- httr2::response(status_code = 503L, headers = list("Retry-After" = "1"))
-  expect_null(read_vocabulary_notations(url))
-  expect_identical(attempts, 2L)
-  expect_equal(waits, 1)
+    expect_null(read_vocabulary_notations(url))
+    expect_identical(attempts, expected_attempts)
+    expect_equal(waits, expected_waits)
+  }
+
+  expect_retry("3600", 1L, numeric())
+  expect_retry("1", 2L, 1)
+  expect_retry("Wed, 01 Jan 2020 00:00:01 GMT", 2L, 1, date = "Wed, 01 Jan 2020 00:00:00 GMT")
+  expect_retry("Wed, 01 Jan 2020 00:00:01 GMT", 2L, numeric())
+  expect_retry("Fri, 01 Jan 2100 00:00:00 GMT", 1L, numeric())
 })

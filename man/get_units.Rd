@@ -46,7 +46,8 @@ in \code{unit_profiles} and \code{items_profiles}. This also applies when the St
 profile hides the notation in its interface. Each vocabulary lookup is
 shared across the call and can be retried once after a temporary failure.
 A server-requested delay longer than the request timeout cancels the retry.
-Saved texts are retained if no notation can be resolved.
+Manual annotations in \code{value_text} are preserved as entered and identified
+by \code{value_is_annotation}. Saved texts are retained if no notation can be resolved.
 }
 \section{Functions}{
 \itemize{

@@ -29,7 +29,8 @@
 #' profile hides the notation in its interface. Each vocabulary lookup is
 #' shared across the call and can be retried once after a temporary failure.
 #' A server-requested delay longer than the request timeout cancels the retry.
-#' Saved texts are retained if no notation can be resolved.
+#' Manual annotations in `value_text` are preserved as entered and identified
+#' by `value_is_annotation`. Saved texts are retained if no notation can be resolved.
 #' @return A tibble.
 #' @export
 #'
@@ -176,6 +177,9 @@ setMethod("get_units",
                   read_metadata(units = units_no_update) %>%
                   dplyr::select(-dplyr::any_of(c("unit_metadata")))
               }
+              if (!is.null(units_old)) {
+                units_no_update <- refresh_legacy_cached_metadata(units_no_update, units_new)
+              }
             }
 
             if (unit_definition | (!is.null(units_old) && tibble::has_name(units_no_update, "unit_definition"))) {
@@ -205,6 +209,48 @@ setMethod("get_units",
 
             return(units_final)
           })
+
+refresh_legacy_cached_metadata <- function(cached, current) {
+  readers <- list(unit_profiles = read_unit_profiles, items_profiles = read_items_profiles)
+  profile_columns <- intersect(names(readers), names(cached))
+  if (length(profile_columns) == 0L || !tibble::has_name(current, "unit_metadata")) {
+    return(cached)
+  }
+
+  legacy <- Reduce(`|`, lapply(cached[profile_columns], function(profiles) {
+    !vapply(profiles, function(profile) "value_is_annotation" %in% names(profile), logical(1))
+  }))
+  if (!any(legacy)) {
+    return(cached)
+  }
+
+  # Old profile tables cannot distinguish saved label text from manual annotations.
+  unit_keys <- c("ws_id", "unit_id")
+  source <- cached[legacy, unit_keys] %>%
+    dplyr::left_join(dplyr::select(current, dplyr::all_of(c(unit_keys, "unit_metadata"))), by = unit_keys)
+
+  for (column in profile_columns) {
+    cached[[column]][legacy] <- Map(function(profile, raw_metadata) {
+      if (length(raw_metadata) == 0L || "value_is_annotation" %in% names(profile)) {
+        return(profile)
+      }
+
+      current_profile <- readers[[column]](raw_metadata)
+      row_keys <- intersect(c("item_no", "profile_id", "profile_name", "value_id"), names(profile))
+      if (!all(c("profile_name", "value_id") %in% row_keys) ||
+          !identical(as.list(profile[row_keys]), as.list(current_profile[row_keys]))) {
+        return(profile)
+      }
+
+      # Recover annotations while retaining the saved labels and their resolved notations.
+      annotations <- current_profile$value_is_annotation
+      profile$value_text[annotations] <- current_profile$value_text[annotations]
+      profile$value_is_annotation <- annotations
+      profile
+    }, cached[[column]][legacy], source$unit_metadata)
+  }
+  cached
+}
 
 read_units <- function(ws, ws_id) {
   if (length(ws) == 0) {

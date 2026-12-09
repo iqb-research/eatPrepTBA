@@ -150,47 +150,39 @@ read_entry_values <- function(entry) {
     vocabulary_texts[trimws(vocabulary_texts) %in% ""] <- NA_character_
 
     return(purrr::map2_dfr(value, vocabulary_texts, function(x, legacy_text) {
+      annotation <- read_text_value(purrr::pluck(x, "annotation", .default = NULL))
       tibble::tibble(
         value_id = read_scalar_character(purrr::pluck(x, "id", .default = NA_character_)),
         value_text = coalesce_character(
           legacy_text,
-          read_text_value(purrr::pluck(x, "annotation", .default = NULL)),
+          annotation,
           read_text_value(purrr::pluck(x, "label", .default = NULL))
-        )
+        ),
+        value_is_annotation = is.na(legacy_text) & !is.na(annotation)
       )
     }))
   }
 
   value_as_text <- read_text_value(legacy_texts)
 
-  if (is.null(value) || length(value) == 0) {
-    return(tibble::tibble(
-      value_id = NA_character_,
-      value_text = value_as_text
-    ))
-  }
-
-  if (is_simple_metadata_value(value)) {
-    return(tibble::tibble(
-      value_id = NA_character_,
-      value_text = coalesce_character(
-        value_as_text,
-        read_text_value(purrr::pluck(value, "asText", .default = NULL)),
-        read_scalar_character(purrr::pluck(value, "raw", .default = NA_character_))
-      )
-    ))
-  }
-
-  if (is_language_coded_texts(value)) {
-    return(tibble::tibble(
-      value_id = NA_character_,
-      value_text = coalesce_character(value_as_text, read_text_value(value))
-    ))
+  value_text <- if (is.null(value) || length(value) == 0) {
+    value_as_text
+  } else if (is_simple_metadata_value(value)) {
+    coalesce_character(
+      value_as_text,
+      read_text_value(purrr::pluck(value, "asText", .default = NULL)),
+      read_scalar_character(purrr::pluck(value, "raw", .default = NA_character_))
+    )
+  } else if (is_language_coded_texts(value)) {
+    coalesce_character(value_as_text, read_text_value(value))
+  } else {
+    coalesce_character(value_as_text, read_scalar_character(value))
   }
 
   tibble::tibble(
     value_id = NA_character_,
-    value_text = coalesce_character(value_as_text, read_scalar_character(value))
+    value_text = value_text,
+    value_is_annotation = FALSE
   )
 }
 
@@ -201,7 +193,8 @@ empty_unit_profiles <- function() {
     profile_order = NA_integer_,
     profile_name = NA_character_,
     value_id = NA_character_,
-    value_text = NA_character_
+    value_text = NA_character_,
+    value_is_annotation = FALSE
   )
 }
 
@@ -213,7 +206,8 @@ empty_items_profiles <- function() {
     profile_order = NA_integer_,
     profile_name = NA_character_,
     value_id = NA_character_,
-    value_text = ""
+    value_text = "",
+    value_is_annotation = FALSE
   )
 }
 

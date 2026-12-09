@@ -108,7 +108,24 @@ prepare_profile_list <- function(url, timeout = NULL) {
       httr2::req_url_path_append("index.json")
     if (!is.null(timeout)) {
       retry_after <- function(response) {
-        pmax(0, suppressWarnings(httr2::resp_retry_after(response)))
+        value <- httr2::resp_header(response, "Retry-After")
+        if (is.null(value)) {
+          return(NA_real_)
+        }
+
+        delay <- suppressWarnings(as.numeric(value))
+        if (is.na(delay)) {
+          dates <- c(value, httr2::resp_header(response, "Date", default = NA_character_))
+          dates <- lubridate::parse_date_time(
+            sub(" (GMT|UTC)$", "", trimws(dates)),
+            orders = c("%a, %d %b %Y %H:%M:%S", "%A, %d-%b-%y %H:%M:%S", "%a %b %d %H:%M:%S %Y"),
+            exact = TRUE, quiet = TRUE, locale = "C"
+          )
+          # A response can omit Date, so measure the wait from the local clock in that case.
+          reference <- dplyr::coalesce(dates[2L], Sys.time())
+          delay <- as.numeric(difftime(dates[1L], reference, units = "secs"))
+        }
+        pmax(0, delay)
       }
       request <- request %>%
         httr2::req_timeout(timeout) %>%
