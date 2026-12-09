@@ -121,6 +121,37 @@ test_that("get_units resolves vocabulary numbers by ID in fresh and cached Studi
   expect_equal(sort(vocabulary_calls), sort(rep(expected_urls, 4)))
 })
 
+test_that("vocabulary notation repair uses the selected concept for saved and cached values", {
+  url <- "https://w3id.org/iqb/v51/im"
+  ids <- paste0(url, "/", c("z4s", "z6d", "roman", "natural", "missing-label"))
+  testthat::local_mocked_bindings(
+    prepare_profile_list = function(url, timeout = NULL) tibble::tibble(
+      id = ids,
+      notation = c("5", "4", "II", "7", "8"),
+      prefLabel.de = c("Leitidee Daten und Zufall", "Leitidee Raum und Form",
+                       "II. Zweiter Bereich", "Farben", NA_character_)
+    ),
+    .package = "eatPrepTBA"
+  )
+  profile <- tibble::tibble(
+    profile_name = c(rep("Leitidee", 4), "Kompetenzbereich", rep("Thema", 3), "Bildungsstandard", "Leitidee"),
+    value_id = ids[c(1, 1, 1, 1, 3, 4, 4, 4, 3, 5)],
+    value_text = c("4:Leitidee Raum und Form", "5 4:Leitidee Raum und Form",
+                   "4 Raum und Form", "4:Leitidee Daten und Zufall (Zusatz)",
+                   "III. Zweiter Bereich", "{4} 4 Farben", "4: 2 stimmt", "4",
+                   "3 Minuten gerechnet", "4:Leitidee Raum und Form")
+  )
+  units <- tibble::tibble(unit_profiles = list(profile), items_profiles = list(profile))
+
+  repaired <- add_vocabulary_notations(units)
+  expected <- c(rep("5 Leitidee Daten und Zufall", 3), "5 Leitidee Daten und Zufall (Zusatz)",
+                "II. Zweiter Bereich", "7 4 Farben", "7 4: 2 stimmt", "7 4",
+                "II 3 Minuten gerechnet", "8 Leitidee Raum und Form")
+  expect_identical(repaired$unit_profiles[[1]]$value_text, expected)
+  expect_identical(repaired$items_profiles[[1]]$value_text, expected)
+  expect_identical(add_vocabulary_notations(repaired), repaired)
+})
+
 test_that("add_metadata keeps saved numbers when vocabulary labels have none", {
   fields <- c("Bildungsstandard_prim\u00e4r", "Bildungsstandards_sekund\u00e4r", "Leitidee", "Thema",
               "Kompetenzbereich", "Einordnung")

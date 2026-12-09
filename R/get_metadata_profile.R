@@ -53,6 +53,8 @@ get_metadata_profile <- function(url) {
           .default = as.character(stringr::str_glue("{{{notation}}} {prefLabel.de}"))
         )
       )
+  } else {
+    profile_read <- dplyr::mutate(profile_read, notation = NA_character_)
   }
 
   profile_read %>%
@@ -61,6 +63,7 @@ get_metadata_profile <- function(url) {
       profile_label,
       value_id = id,
       value_label = prefLabel.de,
+      value_notation = notation,
       profile_type,
       multiple
     ) %>%

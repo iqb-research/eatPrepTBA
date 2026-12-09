@@ -22,14 +22,17 @@ vocabulary_number_prefix <- function(text, extended = TRUE) {
   )
 }
 
-vocabulary_label_number <- function(text) {
-  prefix <- stringr::str_remove(vocabulary_number_prefix(text, extended = FALSE), "[.:]$")
-  stringr::str_remove_all(prefix, "[{}]")
+vocabulary_prefix_code <- function(prefix) {
+  stringr::str_remove_all(stringr::str_remove(prefix, "[.:]$"), "[{}]")
 }
 
-vocabulary_label_without_number <- function(text) {
+vocabulary_label_number <- function(text) {
+  vocabulary_prefix_code(vocabulary_number_prefix(text, extended = FALSE))
+}
+
+vocabulary_label_without_number <- function(text, prefix = vocabulary_number_prefix(text)) {
   text <- trimws(text)
-  trimws(substring(text, nchar(vocabulary_number_prefix(text)) + 1L))
+  trimws(substring(text, nchar(prefix) + 1L))
 }
 
 has_vocabulary_notation <- function(text, notation) {
@@ -42,6 +45,16 @@ has_vocabulary_notation <- function(text, notation) {
 
   !is.na(text) & !is.na(notation) & notation != "" &
     (has_prefix(notation) | has_prefix(paste0("{", notation, "}")))
+}
+
+remove_vocabulary_notation <- function(text, notation) {
+  text <- trimws(text)
+  matched <- which(has_vocabulary_notation(text, notation))
+  prefix <- notation[matched]
+  braced <- startsWith(text[matched], paste0("{", prefix, "}"))
+  remainder <- substring(text[matched], nchar(prefix) + 2L * braced + 1L)
+  text[matched] <- trimws(sub("^[.:]", "", remainder))
+  text
 }
 
 read_vocabulary_notations <- function(url) {
@@ -78,11 +91,20 @@ add_vocabulary_notations <- function(units) {
     "^(https://w3id\\.org/iqb/v[0-9]+/[[:alnum:]_-]+)/[[:alnum:]_-][[:alnum:]._-]*$"
   )[, 2L]
   vocabulary_urls <- unique(vocabulary_urls[!is.na(vocabulary_urls)])
-  vocabulary <- dplyr::bind_rows(lapply(vocabulary_urls, read_vocabulary_notations))
+  vocabulary <- dplyr::bind_rows(
+    lapply(stats::setNames(vocabulary_urls, vocabulary_urls), read_vocabulary_notations),
+    .id = "vocabulary_url"
+  )
 
   if (nrow(vocabulary) == 0L) {
     return(units)
   }
+
+  published <- !is.na(vocabulary$notation)
+  published_codes <- paste(vocabulary$vocabulary_url[published], vocabulary$notation[published], sep = "\n")
+  published_titles <- remove_vocabulary_notation(vocabulary$label[published], vocabulary$notation[published])
+  titled <- !is.na(published_titles)
+  published_values <- paste(published_codes[titled], published_titles[titled], sep = "\n")
 
   for (column in columns) {
     units[[column]] <- lapply(units[[column]], function(profile) {
@@ -102,17 +124,43 @@ add_vocabulary_notations <- function(units) {
       text <- dplyr::coalesce(text, label)
       notation <- notation[rows]
 
-      # A saved title may omit the field name shown in the vocabulary label.
-      # Older standards can also contain a text copied from another selection.
-      title <- vocabulary_label_without_number(text)
+      # Check the remainder as well, since cached values may already have the current code prepended.
+      has_current <- has_vocabulary_notation(text, notation)
+      saved <- remove_vocabulary_notation(text, notation)
+      saved_prefix <- vocabulary_number_prefix(saved)
+      saved_code <- vocabulary_prefix_code(saved_prefix)
+      title <- vocabulary_label_without_number(saved, saved_prefix)
+      label_title <- remove_vocabulary_notation(label, notation)
       field <- stringr::str_replace_all(profile$profile_name[rows], "_", " ")
-      same_title <- title == label | (!is.na(field) & paste(field, title) == label)
-      legacy_mismatch <- legacy[rows] & !is.na(vocabulary_label_number(notation)) &
-        !is.na(vocabulary_label_number(text)) &
-        !startsWith(trimws(text), label)
-      wrong_number <- !is.na(title) & !is.na(label) & !has_vocabulary_notation(text, notation) &
-        (same_title | legacy_mismatch)
-      text[wrong_number] <- label[wrong_number]
+      field_title <- paste(field, title)
+      same_title <- title == label_title | (!is.na(field) & field_title == label_title)
+      unnumbered_title <- saved == label_title | (!is.na(field) & paste(field, saved) == label_title)
+      candidate <- paste(vocabulary$vocabulary_url[matches[rows]], saved_code, sep = "\n")
+      other_code <- !is.na(saved_code) & saved_code != notation
+      copied_title <- other_code & (
+        paste(candidate, title, sep = "\n") %in% published_values |
+          (!is.na(field) & paste(candidate, field_title, sep = "\n") %in% published_values)
+      )
+      braced <- startsWith(saved_prefix, "{")
+      colon <- endsWith(saved_prefix, ":")
+      marked <- braced | colon
+      known_stale <- other_code & candidate %in% published_codes
+      code_only <- known_stale & marked & title == ""
+      duplicate <- has_current & marked & saved_code == notation
+      same_title <- same_title & (!has_current | duplicate)
+      title_start <- paste0(label_title, " ")
+      extended_title <- !is.na(label_title) & nzchar(label_title) &
+        (startsWith(title, title_start) | (!is.na(field) & startsWith(field_title, title_start)))
+      legacy_mismatch <- legacy[rows] & !has_current & !is.na(vocabulary_label_number(notation)) &
+        !is.na(vocabulary_label_number(text)) & !startsWith(trimws(text), label)
+
+      # A plain leading number may be part of the title. Require matching title evidence or an explicit marker.
+      text <- dplyr::case_when(
+        unnumbered_title ~ text,
+        same_title | copied_title | code_only | legacy_mismatch ~ dplyr::coalesce(label, dplyr::na_if(title, "")),
+        known_stale & (braced | (colon & extended_title)) ~ title,
+        .default = text
+      )
 
       unnumbered <- !has_vocabulary_notation(text, notation)
       text[unnumbered] <- dplyr::if_else(is.na(text[unnumbered]), notation[unnumbered],

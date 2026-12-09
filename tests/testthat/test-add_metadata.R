@@ -80,6 +80,48 @@ test_that("add_metadata keeps scalar columns when all profiles allow only one va
   }
 })
 
+test_that("add_metadata keeps saved notations when the matching title starts with a number", {
+  labels <- c("I read every day", "2 Varianten", "{II} Zweiter Bereich", "II. Zweiter Bereich", "Aktueller Titel")
+  saved <- c("7 I read every day", "7 2 Varianten", "III {II} Zweiter Bereich", "7 II. Zweiter Bereich", "7 Alter Titel")
+  vocabulary_url <- "https://w3id.org/iqb/v51/im/"
+  ids <- paste0(vocabulary_url, "test-", seq_along(labels))
+  testthat::local_mocked_bindings(
+    read_json = function(path, ...) list(groups = list(list(entries = list(list(
+      id = "classification", label = list(list(lang = "de", value = "Einordnung")),
+      type = "VOCABULARY", parameters = list(url = vocabulary_url, allowMultipleValues = TRUE)
+    ))))),
+    .package = "jsonlite"
+  )
+  testthat::local_mocked_bindings(
+    prepare_profile_list = function(url) {
+      tibble::tibble(
+        id = ids, prefLabel.de = labels,
+        notation = c(NA_character_, NA_character_, NA_character_, "II", NA_character_)
+      )
+    },
+    .package = "eatPrepTBA"
+  )
+
+  profile <- tibble::tibble(
+    profile_id = "example-profile", profile_name = "Einordnung", value_id = ids, value_text = saved
+  )
+  units <- tibble::tibble(
+    ws_id = 1L, unit_id = 1L,
+    unit_profiles = list(profile),
+    items_profiles = list(dplyr::mutate(profile, item_no = 1L)),
+    items_list = list(tibble::tibble(item_no = 1L, item_id = "item-5"))
+  )
+  attr(units, "ws_settings") <- tibble::tibble(
+    ws_id = 1L, unit_md_profile = "example-profile", item_md_profile = "example-profile"
+  )
+
+  out <- add_metadata(units)
+
+  for (column in c("unit_metadata", "item_metadata")) {
+    expect_equal(out[[column]][[1]]$Einordnung[[1]], c(saved[1:2], labels[3:5]))
+  }
+})
+
 metadata_entry <- function(label = "Variablenbezeichnung", value = "Expected label") {
   list(
     id = "iqb_var_name",
