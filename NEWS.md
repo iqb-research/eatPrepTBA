@@ -3,6 +3,7 @@
 ## bug fixes
 
 * `get_units()` includes published IQB vocabulary notations in Studio unit and item metadata by concept ID, including `Leitidee`, `Kompetenzbereich`, and other vocabulary fields. `add_metadata()` avoids duplicating the notation in labels and retains saved numbers when a profile label has none.
+* Studio vocabulary entries retain their original label and annotation when a concept is renumbered. `add_metadata()` also resolves notations for units retrieved with `metadata = FALSE` and exports a selected concept once even when it has multiple parents.
 
 # eatPrepTBA 0.9.8.9053 [2026-12-04]
 

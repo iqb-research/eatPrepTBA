@@ -46,11 +46,14 @@ in \code{unit_profiles} and \code{items_profiles}. This also applies when the St
 profile hides the notation in its interface. Each vocabulary lookup is
 shared across the call and can be retried once after a temporary failure.
 A server-requested delay longer than the request timeout cancels the retry.
-Manual annotations in \code{value_text} are preserved as entered and identified
-by \code{value_is_annotation}. Studio also stores notations in the annotation
-field. The concept's published notation confirms these values independently
-of the display text. A display showing only the annotation is kept as a note.
-Resolved notations are recorded in \code{value_resolved_notation}. To repair a
+\code{value_saved_label} and \code{value_raw_annotation} retain the label and
+annotation read from Studio. \code{value_text} contains the formatted label or
+the manual note, and \code{value_is_annotation} identifies manual notes.
+A published notation can confirm a code stored in the annotation field.
+A marked code in a saved display can also identify an older notation
+when the saved and published titles agree. A display showing only the
+annotation is kept as a note.
+\code{value_resolved_notation} records the code used for the label. To repair a
 cached text with an unknown annotation flag, Studio must provide matching
 metadata that identifies the text as a label.
 Saved texts are retained if no notation can be resolved.

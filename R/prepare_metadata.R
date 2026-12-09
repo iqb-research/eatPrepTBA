@@ -176,7 +176,9 @@ read_entry_values <- function(entry) {
         value_text = if (is_annotation) annotation else coalesce_character(legacy_text, label),
         value_is_annotation = is_annotation,
         value_annotation_label = annotation_label,
-        value_resolved_notation = NA_character_
+        value_resolved_notation = NA_character_,
+        value_saved_label = label,
+        value_raw_annotation = annotation
       )
     }))
   }
@@ -202,7 +204,9 @@ read_entry_values <- function(entry) {
     value_text = value_text,
     value_is_annotation = FALSE,
     value_annotation_label = NA_character_,
-    value_resolved_notation = NA_character_
+    value_resolved_notation = NA_character_,
+    value_saved_label = NA_character_,
+    value_raw_annotation = NA_character_
   )
 }
 
@@ -216,7 +220,9 @@ empty_unit_profiles <- function() {
     value_text = NA_character_,
     value_is_annotation = FALSE,
     value_annotation_label = NA_character_,
-    value_resolved_notation = NA_character_
+    value_resolved_notation = NA_character_,
+    value_saved_label = NA_character_,
+    value_raw_annotation = NA_character_
   )
 }
 
@@ -231,7 +237,9 @@ empty_items_profiles <- function() {
     value_text = "",
     value_is_annotation = FALSE,
     value_annotation_label = NA_character_,
-    value_resolved_notation = NA_character_
+    value_resolved_notation = NA_character_,
+    value_saved_label = NA_character_,
+    value_raw_annotation = NA_character_
   )
 }
 

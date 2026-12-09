@@ -40,6 +40,69 @@ mock_mixed_metadata_units <- function() {
   units
 }
 
+test_that("immediate and deferred Studio metadata resolve the same unit and item numbers", {
+  id <- "https://w3id.org/iqb/v12/s1/q9d"
+  entry <- list(
+    id = "standard", label = "Bildungsstandard", valueAsText = "1.1 Titel",
+    value = list(list(id = id, label = "Titel", annotation = "1.1"))
+  )
+  profile <- list(profileId = "shared-profile", order = 0L, entries = list(entry))
+  unit <- list(
+    id = 10L, key = "U1", name = "Unit 1", groupName = "Group A", state = 1L,
+    metadata = list(profiles = list(profile), items = list(list(id = "I1", profiles = list(profile))))
+  )
+  profile_calls <- vocabulary_calls <- 0L
+  testthat::local_mocked_bindings(
+    get_settings = function(workspace) tibble::tibble(
+      ws_id = 1L, ws_label = "Workspace 1", wsg_id = 10L, wsg_label = "Group",
+      states = list(tibble::tibble(state_id = 1L, state_label = "Open", state_color = "#fff")),
+      unit_md_profile = "shared-profile", item_md_profile = "shared-profile"
+    ),
+    prepare_profile_list = function(url, timeout = NULL) {
+      vocabulary_calls <<- vocabulary_calls + 1L
+      tibble::tibble(id = id, prefLabel.de = "Titel", notation = "1.1")
+    },
+    get_metadata_profile = function(url) {
+      profile_calls <<- profile_calls + 1L
+      tibble::tibble(
+        profile_name = "Bildungsstandard", profile_type = "VOCABULARY", multiple = FALSE,
+        data = list(tibble::tibble(value_id = id, value_label = factor("Titel"), value_notation = NA_character_))
+      )
+    },
+    .package = "eatPrepTBA"
+  )
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) req,
+    resp_body_json = function(resp, ...) list(unit),
+    .package = "httr2"
+  )
+
+  workspace <- fake_studio_workspace()
+  raw <- get_units(workspace, metadata = FALSE)
+  expect_identical(vocabulary_calls, 0L)
+  deferred <- add_metadata(raw)
+  immediate <- add_metadata(get_units(workspace))
+  for (scope in c("unit_metadata", "item_metadata")) {
+    expect_identical(deferred[[scope]], immediate[[scope]])
+    expect_identical(deferred[[scope]][[1L]]$Bildungsstandard, "1.1 Titel")
+  }
+  expect_identical(extract_metadata(deferred), extract_metadata(immediate))
+  expect_identical(vocabulary_calls, 2L)
+  expect_identical(profile_calls, 2L)
+})
+
+test_that("an absent or empty item profile keeps the selected items", {
+  units <- mock_mixed_metadata_units()
+  for (url in list(NULL, rep(NA_character_, 2))) {
+    settings <- attr(units, "ws_settings")
+    settings$item_md_profile <- url
+    attr(units, "ws_settings") <- settings
+    out <- add_metadata(units)
+    expect_identical(out$unit_id, units$unit_id)
+    expect_identical(lapply(out$item_metadata, function(x) x$item_id), rep(list("item"), 3))
+  }
+})
+
 test_that("add_metadata preserves multiple values when workspace definitions differ", {
   units <- mock_mixed_metadata_units()
 

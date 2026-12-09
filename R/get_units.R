@@ -29,11 +29,14 @@
 #' profile hides the notation in its interface. Each vocabulary lookup is
 #' shared across the call and can be retried once after a temporary failure.
 #' A server-requested delay longer than the request timeout cancels the retry.
-#' Manual annotations in `value_text` are preserved as entered and identified
-#' by `value_is_annotation`. Studio also stores notations in the annotation
-#' field. The concept's published notation confirms these values independently
-#' of the display text. A display showing only the annotation is kept as a note.
-#' Resolved notations are recorded in `value_resolved_notation`. To repair a
+#' `value_saved_label` and `value_raw_annotation` retain the label and
+#' annotation read from Studio. `value_text` contains the formatted label or
+#' the manual note, and `value_is_annotation` identifies manual notes.
+#' A published notation can confirm a code stored in the annotation field.
+#' A marked code in a saved display can also identify an older notation
+#' when the saved and published titles agree. A display showing only the
+#' annotation is kept as a note.
+#' `value_resolved_notation` records the code used for the label. To repair a
 #' cached text with an unknown annotation flag, Studio must provide matching
 #' metadata that identifies the text as a label.
 #' Saved texts are retained if no notation can be resolved.
@@ -218,6 +221,7 @@ setMethod("get_units",
 
 refresh_legacy_cached_metadata <- function(cached, current) {
   readers <- list(unit_profiles = read_unit_profiles, items_profiles = read_items_profiles)
+  source_fields <- c("value_saved_label", "value_raw_annotation")
   profile_columns <- intersect(names(readers), names(cached))
   if (length(profile_columns) == 0L || !tibble::has_name(current, "unit_metadata")) {
     return(cached)
@@ -226,7 +230,8 @@ refresh_legacy_cached_metadata <- function(cached, current) {
   legacy <- Reduce(`|`, lapply(cached[profile_columns], function(profiles) {
     vapply(profiles, function(profile) {
       flags <- vocabulary_annotation_flags(profile)
-      anyNA(flags) || (!tibble::has_name(profile, "value_resolved_notation") && any(flags %in% FALSE))
+      anyNA(flags) || (!tibble::has_name(profile, "value_resolved_notation") && any(flags %in% FALSE)) ||
+        (length(flags) > 0L && !all(tibble::has_name(profile, source_fields)))
     }, logical(1))
   }))
   if (!any(legacy)) {
@@ -249,14 +254,18 @@ refresh_legacy_cached_metadata <- function(cached, current) {
       unknown <- is.na(annotations)
       has_resolved_notation <- tibble::has_name(profile, "value_resolved_notation")
       needs_annotation_check <- unknown | (!has_resolved_notation & annotations %in% FALSE)
-      if (length(raw_metadata) == 0L || !any(needs_annotation_check)) {
+      needs_source <- !all(tibble::has_name(profile, source_fields))
+      if (length(raw_metadata) == 0L || (!any(needs_annotation_check) && !needs_source)) {
         return(profile)
       }
 
       current_profile <- readers[[column]](raw_metadata)
       row_keys <- intersect(c("item_no", "profile_id", "profile_name", "value_id"), names(profile))
+      if (!all(c("profile_name", "value_id") %in% row_keys) || anyDuplicated(profile[row_keys])) {
+        return(profile)
+      }
       if (column == "items_profiles") {
-        if (!"item_no" %in% row_keys || anyDuplicated(profile[row_keys])) {
+        if (!"item_no" %in% row_keys) {
           return(profile)
         }
         current_profile <- align_cached_item_profiles(current_profile, items, read_items_list(raw_metadata))
@@ -264,8 +273,7 @@ refresh_legacy_cached_metadata <- function(cached, current) {
           return(profile)
         }
       }
-      if (!all(c("profile_name", "value_id") %in% row_keys) ||
-          !identical(as.list(profile[row_keys]), as.list(current_profile[row_keys]))) {
+      if (!identical(as.list(profile[row_keys]), as.list(current_profile[row_keys]))) {
         return(profile)
       }
 
@@ -274,8 +282,13 @@ refresh_legacy_cached_metadata <- function(cached, current) {
       recovered <- needs_annotation_check & current_annotations
       cached_text <- trim_vocabulary_text(profile$value_text)
       current_text <- trim_vocabulary_text(current_profile$value_text)
+      cached_title <- vocabulary_label_without_number(cached_text)
+      current_title <- vocabulary_label_without_number(current_text)
+      saved_label <- trim_vocabulary_text(current_profile$value_saved_label)
       # The same concept ID alone cannot distinguish a saved label from a manual note.
-      label_match <- cached_text == current_text | vocabulary_label_without_number(cached_text) == current_text
+      # Use the saved label to verify the title when both displays have a prefix.
+      label_match <- cached_text == current_text | cached_title == current_text |
+        (nzchar(saved_label) & cached_title == saved_label & current_title == saved_label)
       known_label <- unknown & !current_annotations & (label_match %in% TRUE | is.na(cached_text) | !nzchar(cached_text))
       profile$value_text[recovered] <- current_profile$value_text[recovered]
       annotations[recovered | known_label] <- current_annotations[recovered | known_label]
@@ -284,11 +297,28 @@ refresh_legacy_cached_metadata <- function(cached, current) {
       if (has_resolved_notation) {
         profile$value_resolved_notation[recovered] <- NA_character_
       }
-      recovered_labels <- recovered & !is.na(current_profile$value_annotation_label)
-      if (any(recovered_labels)) {
-        annotation_labels <- vocabulary_annotation_labels(profile)
-        annotation_labels[recovered_labels] <- current_profile$value_annotation_label[recovered_labels]
+
+      # Earlier caches could have cleared the annotation candidate after a lookup.
+      # Reattach matching evidence without changing the existing text or its flag.
+      previous_notation <- rlang::`%||%`(profile[["value_resolved_notation"]], NA_character_)
+      check_again <- needs_source & current_annotations & (
+        (annotations %in% TRUE & (cached_text == current_text) %in% TRUE) |
+          (annotations %in% FALSE & (previous_notation == current_text) %in% TRUE)
+      )
+      restore_candidate <- recovered | check_again
+      annotation_labels <- vocabulary_annotation_labels(profile)
+      annotation_labels[restore_candidate] <- current_profile$value_annotation_label[restore_candidate]
+      if (tibble::has_name(profile, "value_annotation_label") || any(!is.na(annotation_labels))) {
         profile$value_annotation_label <- annotation_labels
+      }
+
+      for (field in source_fields) {
+        if (!tibble::has_name(profile, field)) {
+          profile[[field]] <- current_profile[[field]]
+        } else {
+          recover_source <- restore_candidate | known_label
+          profile[[field]][recover_source] <- current_profile[[field]][recover_source]
+        }
       }
       profile
     }, cached[[column]][legacy], source$unit_metadata, cached_items)

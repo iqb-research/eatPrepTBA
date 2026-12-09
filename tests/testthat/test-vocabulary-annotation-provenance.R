@@ -99,21 +99,29 @@ test_that("get_units preserves manual annotations and confirms saved notations a
   expect_identical(units$items_profiles[[1]]$value_is_annotation, c(FALSE, TRUE, TRUE, TRUE, TRUE, FALSE))
   expect_identical(units$items_profiles[[1]]$value_resolved_notation,
                    c("5", NA_character_, NA_character_, NA_character_, NA_character_, "S"))
+  expect_identical(units$items_profiles[[1]]$value_raw_annotation,
+                   c("5", annotation_only_display, external_annotation, hidden_annotation,
+                     manual_annotation, competence_notation))
+  expect_identical(units$items_profiles[[1]]$value_saved_label,
+                   c(rep(concept_label, 3L), competence_label, concept_label, competence_label))
 
   legacy <- units
   legacy$items_profiles[[1]]$value_annotation_label <- NULL
   legacy$items_profiles[[1]]$value_is_annotation <- NULL
   legacy$items_profiles[[1]]$value_resolved_notation <- NULL
+  legacy$items_profiles[[1]]$value_raw_annotation <- NULL
+  legacy$items_profiles[[1]]$value_saved_label <- NULL
   legacy$items_profiles[[1]]$value_text[1L] <- "5"
   restored <- get_units(workspace, units = legacy)
-  expect_identical(restored$items_profiles, units$items_profiles)
+  expected <- units$items_profiles[[1]]
+  expect_identical(restored$items_profiles[[1]][names(expected)], expected)
 
   legacy_with_flags <- units
   legacy_with_flags$items_profiles[[1]]$value_resolved_notation <- NULL
   legacy_with_flags$items_profiles[[1]]$value_text[4:5] <- c("S Sachkompetenz", paste("5", concept_label))
   legacy_with_flags$items_profiles[[1]]$value_is_annotation[4:5] <- FALSE
   restored_flags <- get_units(workspace, units = legacy_with_flags)
-  expect_identical(restored_flags$items_profiles, units$items_profiles)
+  expect_identical(restored_flags$items_profiles[[1]][names(expected)], expected)
 
   vocabulary_available <- FALSE
   offline <- get_units(workspace)
@@ -148,4 +156,78 @@ test_that("get_units preserves manual annotations and confirms saved notations a
   published_competence_notation <- "K"
   shortened <- get_units(workspace, units = already_numbered)
   expect_identical(shortened$items_profiles[[1]]$value_text[6L], paste("K", competence_label))
+})
+
+test_that("marked saved notations are repaired on fresh reads and ambiguous notes are retained", {
+  vocabulary_url <- "https://w3id.org/iqb/v51/im"
+  concept_ids <- paste0(vocabulary_url, c("/z4s", "/z6d", "/q9d"))
+  concept_title <- "Leitidee Daten und Zufall"
+  standard_title <- "Individuell gespeicherter Standardtitel"
+  field <- function(name, id, label, annotation, display) {
+    list(id = name, label = name, valueAsText = display,
+         value = list(list(id = id, label = label, annotation = annotation)))
+  }
+  studio_profile <- list(profileId = "unit-profile", entries = list(
+    field("Leitidee", concept_ids[1L], concept_title, "5", paste("5:", concept_title)),
+    field("Leitidee", concept_ids[1L], concept_title, "4", paste("4", concept_title)),
+    field("Leitidee", concept_ids[1L], concept_title, "4", paste("{4}", concept_title)),
+    field("Leitidee", concept_ids[1L], concept_title, "Kommentar", paste("Kommentar:", concept_title)),
+    field("Leitidee", concept_ids[1L], concept_title, "L 6", paste("L 6:", concept_title)),
+    field("Leitidee", concept_ids[1L], concept_title, "L 6", NULL),
+    field("Bildungsstandard", concept_ids[3L], standard_title, "1.1.1.2", standard_title)
+  ))
+  primary_notation <- "5"
+  testthat::local_mocked_bindings(
+    prepare_profile_list = function(url, timeout = NULL) {
+      tibble::tibble(
+        id = concept_ids,
+        prefLabel.de = c(paste(primary_notation, concept_title), "Leitidee Raum und Form",
+                         "1.1.1.2 Oeffentlicher Standardtitel"),
+        notation = c(primary_notation, "4", NA_character_),
+        notations = list(c(primary_notation, "L 6"), "4", character())
+      )
+    },
+    .package = "eatPrepTBA"
+  )
+
+  read_studio <- function() tibble::tibble(unit_profiles = list(read_profile_entries(studio_profile)))
+  cached <- add_vocabulary_notations(read_studio())
+  expect_identical(cached$unit_profiles[[1]]$value_text[c(1L, 5:7)],
+                   c(paste("5:", concept_title), paste("L 6:", concept_title), paste("L 6", concept_title),
+                     paste("1.1.1.2", standard_title)))
+
+  primary_notation <- "6"
+  updated <- add_vocabulary_notations(cached)$unit_profiles[[1]]
+  fresh <- add_vocabulary_notations(read_studio())$unit_profiles[[1]]
+  expect_identical(fresh, updated)
+  expect_identical(fresh$value_text,
+                   c(paste("6", concept_title), "4", "4", "Kommentar", paste("L 6:", concept_title),
+                     paste("L 6", concept_title), paste("1.1.1.2", standard_title)))
+  expect_identical(fresh$value_is_annotation, c(FALSE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE))
+  expect_identical(fresh$value_resolved_notation,
+                   c("6", NA_character_, NA_character_, NA_character_, "L 6", "L 6", "1.1.1.2"))
+  expect_identical(fresh$value_raw_annotation, c("5", "4", "4", "Kommentar", "L 6", "L 6", "1.1.1.2"))
+  expect_identical(fresh$value_saved_label, c(rep(concept_title, 6L), standard_title))
+})
+
+test_that("a cached annotation can be confirmed by a newly published alias", {
+  id <- "https://w3id.org/iqb/v51/im/z4s"
+  codes <- "N"
+  testthat::local_mocked_bindings(
+    prepare_profile_list = function(...) tibble::tibble(
+      id = id, prefLabel.de = "Formen", notation = codes[1L], notations = list(codes)
+    ),
+    .package = "eatPrepTBA"
+  )
+  entry <- list(id = "Thema", label = "Thema", value = list(list(id = id, label = "Formen", annotation = "K")))
+  units <- tibble::tibble(unit_profiles = list(read_profile_entries(list(entries = list(entry)))))
+  cached <- add_vocabulary_notations(units)
+  expect_identical(cached$unit_profiles[[1L]]$value_text, "K")
+  expect_true(cached$unit_profiles[[1L]]$value_is_annotation)
+
+  codes <- c("N", "K")
+  updated <- add_vocabulary_notations(cached)
+  expect_identical(updated, add_vocabulary_notations(units))
+  expect_identical(updated$unit_profiles[[1L]]$value_text, "K Formen")
+  expect_identical(updated$unit_profiles[[1L]]$value_raw_annotation, "K")
 })

@@ -37,25 +37,21 @@ get_metadata_profile <- function(url) {
                   profile_type = type,
                   multiple = parameters.allowMultipleValues) %>%
     dplyr::mutate(
-      profile = purrr::map(profile_url, prepare_profile_list)
+      profile = {
+        urls <- unique(profile_url)
+        purrr::map(urls, prepare_profile_list)[match(profile_url, urls)]
+      }
     ) %>%
     tidyr::unnest(profile)
 
-  # Merge notation
-  if (tibble::has_name(profile_read, "notation")) {
-    profile_read <-
-      profile_read %>%
-      dplyr::mutate(
-        notation = dplyr::na_if(trim_vocabulary_text(notation), ""),
-        prefLabel.de = dplyr::case_when(
-          is.na(notation) | is.na(prefLabel.de) | trimws(prefLabel.de) %in% "" |
-            has_vocabulary_notation(prefLabel.de, notation) ~ prefLabel.de,
-          .default = as.character(stringr::str_glue("{{{notation}}} {prefLabel.de}"))
-        )
-      )
-  } else {
-    profile_read <- dplyr::mutate(profile_read, notation = NA_character_)
-  }
+  labels <- as.character(profile_read$prefLabel.de)
+  primary <- rlang::`%||%`(profile_read[["notation"]], rep(NA_character_, length(labels)))
+  notations <- rlang::`%||%`(profile_read[["notations"]], as.list(primary))
+  displayed <- matching_vocabulary_notation(labels, notations)
+  profile_read$notation <- dplyr::coalesce(displayed, dplyr::na_if(trim_vocabulary_text(primary), ""))
+  prepend <- is.na(displayed) & !is.na(profile_read$notation) & !is.na(labels) & nzchar(trim_vocabulary_text(labels))
+  labels[prepend] <- paste0("{", profile_read$notation[prepend], "} ", labels[prepend])
+  profile_read$prefLabel.de <- labels
 
   profile_read %>%
     dplyr::select(
@@ -63,7 +59,7 @@ get_metadata_profile <- function(url) {
       profile_label,
       value_id = id,
       value_label = prefLabel.de,
-      value_notation = notation,
+      value_notation = "notation",
       profile_type,
       multiple
     ) %>%
@@ -76,30 +72,72 @@ get_metadata_profile <- function(url) {
     )
 }
 
+matching_vocabulary_notation <- function(text, notations) {
+  matched <- rep(NA_character_, length(text))
+  count <- lengths(notations)
+  single <- which(count == 1L)
+  if (length(single) > 0L) {
+    codes <- trim_vocabulary_text(unlist(notations[single], use.names = FALSE))
+    found <- has_vocabulary_notation(text[single], codes)
+    matched[single[found]] <- codes[found]
+  }
+
+  multiple <- which(count > 1L)
+  matched[multiple] <- purrr::map2_chr(text[multiple], notations[multiple], function(label, codes) {
+    codes <- trim_vocabulary_text(codes)
+    matches <- codes[has_vocabulary_notation(label, codes)]
+    if (length(matches) == 0L) NA_character_ else matches[[which.max(nchar(matches))]]
+  })
+  matched
+}
+
 narrow_profile_list <- function(x) {
-  purrr::map(x, function(x) {
-    if (!is.null(x$notation)) {
-      notation <- trim_vocabulary_text(as.character(unlist(x$notation, use.names = FALSE)))
-      x$notation <- notation[!is.na(notation) & nzchar(notation)][1L]
+  rows <- list()
+  add_rows <- function(concepts) {
+    for (concept in concepts) {
+      notations <- trim_vocabulary_text(as.character(unlist(concept[["notation"]], use.names = FALSE)))
+      notations <- unique(notations[!is.na(notations) & nzchar(notations)])
+      rows[[length(rows) + 1L]] <<- list(
+        id = purrr::pluck(concept, "id", .default = NA_character_),
+        prefLabel.de = purrr::pluck(concept, "prefLabel", "de",
+                                   .default = purrr::pluck(concept, "prefLabel.de", .default = NA_character_)),
+        notation = notations[1L],
+        notations = list(notations)
+      )
+      if (length(concept[["narrower"]]) > 0L) {
+        add_rows(concept[["narrower"]])
+      }
     }
+  }
+  add_rows(x)
+  dplyr::bind_rows(tibble::tibble(
+    id = character(), prefLabel.de = character(), notation = character(), notations = list()
+  ), rows)
+}
 
-    out <-
-      purrr::discard(x, names(x) == "narrower") %>%
-      unlist() %>%
-      tibble::enframe() %>%
-      tidyr::pivot_wider()
+deduplicate_vocabulary_concepts <- function(vocabulary) {
+  ids <- vocabulary$id
+  repeated <- ids[!is.na(ids) & nzchar(ids) & duplicated(ids)]
+  if (length(repeated) == 0L) {
+    return(vocabulary)
+  }
 
-    if ("narrower" %in% names(x)) {
-      add_narrow <-
-        x %>%
-        purrr::pluck("narrower") %>%
-        narrow_profile_list()
-
-      out <- dplyr::bind_rows(out, add_narrow)
+  duplicates <- which(ids %in% repeated)
+  keep <- rep(TRUE, nrow(vocabulary))
+  for (rows in split(duplicates, ids[duplicates])) {
+    first <- rows[1L]
+    # A concept can have several parents. Keep its first position and first available label.
+    labels <- vocabulary$prefLabel.de[rows]
+    labeled <- which(!is.na(labels) & nzchar(trim_vocabulary_text(labels)))
+    if (length(labeled) > 0L) {
+      vocabulary$prefLabel.de[first] <- labels[labeled[1L]]
     }
-    return(out)
-  }) %>%
-    purrr::reduce(dplyr::bind_rows, .init = tibble::tibble(id = character(), prefLabel.de = character()))
+    notations <- unique(as.character(unlist(vocabulary$notations[rows], use.names = FALSE)))
+    vocabulary$notation[first] <- notations[1L]
+    vocabulary$notations[[first]] <- notations
+    keep[rows[-1L]] <- FALSE
+  }
+  vocabulary[keep, ]
 }
 
 prepare_profile_list <- function(url, timeout = NULL) {
@@ -148,8 +186,9 @@ prepare_profile_list <- function(url, timeout = NULL) {
       httr2::req_perform() %>%
       httr2::resp_body_json() %>%
       purrr::pluck("hasTopConcept") %>%
-      narrow_profile_list()
+      narrow_profile_list() %>%
+      deduplicate_vocabulary_concepts()
   } else {
-    tibble::tibble(id = NA)
+    tibble::tibble(id = NA_character_, prefLabel.de = NA_character_, notation = NA_character_, notations = list(character()))
   }
 }

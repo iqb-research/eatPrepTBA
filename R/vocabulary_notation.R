@@ -62,16 +62,26 @@ remove_vocabulary_notation <- function(text, notation) {
   text
 }
 
+has_marked_vocabulary_notation <- function(text, notation) {
+  text <- trim_vocabulary_text(text)
+  notation <- trim_vocabulary_text(notation)
+  separator <- substring(text, nchar(notation) + 1L, nchar(notation) + 1L)
+  has_vocabulary_notation(text, notation) &
+    (startsWith(text, paste0("{", notation, "}")) | separator %in% c(":", "."))
+}
+
 read_vocabulary_notations <- function(url) {
   tryCatch({
     vocabulary <- prepare_profile_list(url, timeout = 10)
     labels <- rep_len(as.character(vocabulary[["prefLabel.de"]]), nrow(vocabulary))
     notation <- rep_len(as.character(vocabulary[["notation"]]), nrow(vocabulary))
+    notation <- dplyr::na_if(trim_vocabulary_text(notation), "")
 
     tibble::tibble(
       id = as.character(vocabulary[["id"]]),
       label = dplyr::na_if(trim_vocabulary_text(labels), ""),
-      notation = dplyr::na_if(trim_vocabulary_text(notation), ""),
+      notation = notation,
+      notations = rlang::`%||%`(vocabulary[["notations"]], as.list(notation)),
       label_number = vocabulary_label_number(labels)
     ) %>%
       dplyr::filter(!is.na(id), nzchar(id))
@@ -95,7 +105,8 @@ vocabulary_annotation_labels <- function(profile) {
 
 vocabulary_value_ids <- function(profile) {
   ids <- profile[["value_id"]]
-  can_resolve <- vocabulary_annotation_flags(profile) %in% FALSE | !is.na(vocabulary_annotation_labels(profile))
+  flags <- vocabulary_annotation_flags(profile)
+  can_resolve <- !is.na(flags) & (!flags | !is.na(vocabulary_annotation_labels(profile)))
   ids[!can_resolve] <- NA_character_
   ids
 }
@@ -179,61 +190,109 @@ add_vocabulary_notations <- function(units) {
     return(units)
   }
 
-  published <- !is.na(vocabulary$notation)
-  published_codes <- paste(vocabulary$vocabulary_url[published], vocabulary$notation[published], sep = "\n")
-  published_titles <- remove_vocabulary_notation(vocabulary$label[published], vocabulary$notation[published])
-  titled <- !is.na(published_titles)
-  published_values <- paste(published_codes[titled], published_titles[titled], sep = "\n")
+  vocabulary <- vocabulary %>%
+    dplyr::mutate(
+      label_notation = matching_vocabulary_notation(.data$label, .data$notations),
+      title = remove_vocabulary_notation(.data$label, .data$label_notation)
+    )
+  published_aliases <- vocabulary %>%
+    tidyr::unnest_longer("notations", values_to = "code") %>%
+    dplyr::filter(!is.na(.data$code))
+  published_codes <- paste(published_aliases$vocabulary_url, published_aliases$code, sep = "\n")
+  titled <- !is.na(published_aliases$title)
+  published_values <- paste(published_codes[titled], published_aliases$title[titled], sep = "\n")
 
   for (column in columns) {
-    units[[column]] <- lapply(units[[column]], function(profile) {
-      matches <- match(vocabulary_value_ids(profile), vocabulary$id)
-      notation <- vocabulary$notation[matches]
-      annotation_labels <- vocabulary_annotation_labels(profile)
-      checked <- !is.na(annotation_labels) & !is.na(matches)
-      if (any(checked)) {
-        confirmed <- which(checked & trim_vocabulary_text(profile$value_text) == notation)
-        profile$value_text[confirmed] <- annotation_labels[confirmed]
-        profile$value_is_annotation[confirmed] <- FALSE
-        profile$value_annotation_label[checked] <- NA_character_
-      }
+    units[[column]] <- lapply(units[[column]], resolve_profile_notations, vocabulary = vocabulary,
+                              published_codes = published_codes, published_values = published_values)
+  }
+  units
+}
 
-      legacy <- is_educational_standard_field(profile$profile_name)
-      # Some older standards have a number in the label but no SKOS notation.
-      notation[legacy] <- dplyr::coalesce(notation[legacy], vocabulary$label_number[matches[legacy]])
-      rows <- which(!is.na(notation) & vocabulary_annotation_flags(profile) %in% FALSE)
-      if (length(rows) == 0L) {
-        return(profile)
-      }
-
-      if (!tibble::has_name(profile, "value_resolved_notation")) {
-        profile$value_resolved_notation <- NA_character_
-      }
-      matched <- matches[rows]
-      labels <- vocabulary$label[matched]
-      text <- profile$value_text[rows]
-      previous_notation <- profile$value_resolved_notation[rows]
-      current_notation <- notation[rows]
-      # Use the previously resolved code when a vocabulary renumbers a concept.
-      longer_current_prefix <- has_vocabulary_notation(text, current_notation) &
-        nchar(current_notation) > nchar(previous_notation)
-      renumbered <- which(previous_notation != current_notation & has_vocabulary_notation(text, previous_notation) &
-                            !longer_current_prefix & !((trim_vocabulary_text(text) == labels) %in% TRUE))
-      text[renumbered] <- remove_vocabulary_notation(text[renumbered], previous_notation[renumbered])
-      profile$value_text[rows] <- repair_vocabulary_text(
-        text = text,
-        label = labels,
-        notation = current_notation,
-        field = stringr::str_replace_all(profile$profile_name[rows], "_", " "),
-        legacy = legacy[rows],
-        vocabulary_url = vocabulary$vocabulary_url[matched],
-        published_codes = published_codes,
-        published_values = published_values
-      )
-      profile$value_resolved_notation[rows] <- current_notation
-      profile
-    })
+resolve_profile_notations <- function(profile, vocabulary, published_codes, published_values) {
+  matches <- match(vocabulary_value_ids(profile), vocabulary$id)
+  if (all(is.na(matches))) {
+    return(profile)
   }
 
-  units
+  notation <- dplyr::coalesce(vocabulary$label_notation[matches], vocabulary$notation[matches])
+  codes <- vocabulary$notations[matches]
+  legacy <- is_educational_standard_field(profile$profile_name)
+  # Some older standards have a number in the label but no SKOS notation.
+  uses_label_number <- legacy & is.na(notation)
+  notation[uses_label_number] <- vocabulary$label_number[matches[uses_label_number]]
+  codes[uses_label_number] <- as.list(notation[uses_label_number])
+
+  annotation_labels <- vocabulary_annotation_labels(profile)
+  checked <- !is.na(annotation_labels) & !is.na(matches)
+  if (any(checked)) {
+    annotation <- trim_vocabulary_text(dplyr::coalesce(
+      rlang::`%||%`(profile[["value_raw_annotation"]], NA_character_), profile$value_text
+    ))
+    confirmed <- checked & ((annotation == notation) %in% TRUE)
+    multiple_codes <- which(checked & !is.na(annotation) & lengths(codes) > 1L)
+    confirmed[multiple_codes] <- purrr::map2_lgl(annotation[multiple_codes], codes[multiple_codes], `%in%`)
+
+    # A marked saved display for the same concept can establish the former code.
+    # A plain display plus a number remains compatible with a manual note.
+    saved_title <- remove_vocabulary_notation(
+      rlang::`%||%`(profile[["value_saved_label"]], NA_character_), annotation
+    )
+    display_title <- remove_vocabulary_notation(annotation_labels, annotation)
+    old_code <- paste(vocabulary$vocabulary_url[matches], annotation, sep = "\n")
+    code_prefix <- vocabulary_prefix_code(vocabulary_number_prefix(annotation))
+    looks_like_code <- code_prefix == annotation |
+      stringr::str_detect(annotation, "^[[:upper:]](?:[[:upper:][:digit:]]|[-_. ][[:upper:][:digit:]])*$")
+    stale <- which(checked & !confirmed & !is.na(notation) &
+                     looks_like_code &
+                     has_marked_vocabulary_notation(annotation_labels, annotation) &
+                     display_title == saved_title & display_title == vocabulary$title[matches] &
+                     !old_code %in% published_codes)
+
+    notation[confirmed] <- annotation[confirmed]
+    profile$value_text[confirmed] <- annotation_labels[confirmed]
+    profile$value_text[stale] <- display_title[stale]
+    resolved <- c(which(confirmed), stale)
+    profile$value_is_annotation[resolved] <- FALSE
+    # Unconfirmed displays may match a notation added in a later vocabulary revision.
+    profile$value_annotation_label[resolved] <- NA_character_
+  }
+
+  rows <- which(!is.na(notation) & vocabulary_annotation_flags(profile) %in% FALSE)
+  if (length(rows) == 0L) {
+    return(profile)
+  }
+
+  if (!tibble::has_name(profile, "value_resolved_notation")) {
+    profile$value_resolved_notation <- NA_character_
+  }
+  matched <- matches[rows]
+  text <- profile$value_text[rows]
+  previous_notation <- profile$value_resolved_notation[rows]
+  displayed_notation <- matching_vocabulary_notation(text, codes[rows])
+  current_notation <- dplyr::coalesce(displayed_notation, notation[rows])
+  # Use the previously resolved code when a vocabulary renumbers a concept.
+  longer_current_prefix <- has_vocabulary_notation(text, current_notation) &
+    nchar(current_notation) > nchar(previous_notation)
+  renumbered <- which(previous_notation != current_notation & has_vocabulary_notation(text, previous_notation) &
+                        !longer_current_prefix & !((trim_vocabulary_text(text) == vocabulary$label[matched]) %in% TRUE))
+  text[renumbered] <- remove_vocabulary_notation(text[renumbered], previous_notation[renumbered])
+  current_notation[renumbered] <- dplyr::coalesce(
+    matching_vocabulary_notation(text[renumbered], codes[rows[renumbered]]), current_notation[renumbered]
+  )
+  labels <- vocabulary$label[matched]
+  other_label_notation <- which(vocabulary$label_notation[matched] != current_notation)
+  labels[other_label_notation] <- vocabulary$title[matched[other_label_notation]]
+  profile$value_text[rows] <- repair_vocabulary_text(
+    text = text,
+    label = labels,
+    notation = current_notation,
+    field = stringr::str_replace_all(profile$profile_name[rows], "_", " "),
+    legacy = legacy[rows],
+    vocabulary_url = vocabulary$vocabulary_url[matched],
+    published_codes = published_codes,
+    published_values = published_values
+  )
+  profile$value_resolved_notation[rows] <- current_notation
+  profile
 }
