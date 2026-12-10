@@ -60,8 +60,8 @@ test_that("export refresh preserves a complete snapshot when queried vocabulary 
     httr2::req_method(httr2::request(paste0("https://studio.example/", paste(endpoint, collapse = "/"))), method)
   }
   workspace <- fake_studio_workspace(fake_studio_login(base_req = base_req))
-  parsed <- get_units(workspace)
-  exported <- add_metadata(parsed)
+  parsed <- get_units(workspace, metadata_details = TRUE)
+  exported <- add_metadata(parsed, metadata_details = TRUE)
   before <- serialize(exported, NULL)
   old_snapshot <- attr(exported, "metadata_snapshot")
   expect_true(old_snapshot$complete)
@@ -74,7 +74,7 @@ test_that("export refresh preserves a complete snapshot when queried vocabulary 
   state$unit$metadata <- NULL
   state$bad <- TRUE
   for (prepare in c(TRUE, FALSE)) {
-    expect_warning(refreshed <- get_units(workspace, units = exported, metadata = prepare),
+    expect_warning(refreshed <- get_units(workspace, units = exported, metadata = prepare, metadata_details = TRUE),
                    class = "metadata_snapshot_stale")
     expect_identical(refreshed$metadata_source, "cached")
     expect_identical(refreshed$items_list, parsed$items_list)
@@ -85,7 +85,7 @@ test_that("export refresh preserves a complete snapshot when queried vocabulary 
     expected_snapshot$stale <- TRUE
     expect_identical(attr(refreshed, "metadata_snapshot"), expected_snapshot)
     count <- length(state$calls)
-    again <- add_metadata(refreshed)
+    again <- add_metadata(refreshed, metadata_details = TRUE)
     expect_length(state$calls, count)
     expect_identical(again$unit_metadata, exported$unit_metadata)
     expect_identical(again$item_metadata, exported$item_metadata)

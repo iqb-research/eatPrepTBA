@@ -20,14 +20,35 @@ units$items_profiles[[1]]
 
 units_md <- add_metadata(units)
 units_md$item_metadata[[1]]
-units_md$item_metadata_details[[1]]
 definitions <- extract_metadata(units_md)
+
+# Opt in to original texts, annotations, and resolution diagnostics.
+units_detailed <- get_units(workspace, metadata_details = TRUE)
+units_md_detailed <- add_metadata(units, metadata_details = TRUE)
+units_md_detailed$item_metadata_details[[1]]
 ```
 
 `unit_profiles` and `items_profiles` are long tables: one row per selected value.
+By default, `get_units()` retains their historical columns: `profile_id`,
+`profile_is_current`, `profile_order`, `profile_name`, `value_id`, and `value_text`,
+plus `item_no` for item profiles. Codes and current titles remain in `value_text`.
+The additional columns below are exposed with `metadata_details = TRUE`.
+
 `add_metadata()` returns the familiar wide `unit_metadata` and `item_metadata`
-tables, together with parallel `*_metadata_details` long tables. The details
-retain the relationship between each output field, concept and source value.
+tables. With `metadata_details = TRUE`, it also includes parallel
+`*_metadata_details` long tables linking each output field, concept and source.
+The argument controls the output of each call independently; it does not change
+resolution, validation or resource requests. A compact result can be passed back
+to `add_metadata(..., metadata_details = TRUE)` without downloading the metadata
+again when its snapshot remains compatible.
+
+Both modes retain a `metadata_original` list-column with the full source-backed
+profile tables and item inventory for each unit. Keep this internal column
+unchanged: it carries the originals through filtering, reordering and RDS storage
+without putting diagnostic columns into the public profile tables. A missing or
+misassigned original record is an error, not permission to reinterpret a generated
+display as an original Studio label. Historical objects without these records
+continue to use their existing full profile/detail tables when available.
 
 | Column | Meaning |
 |:--|:--|
@@ -102,7 +123,8 @@ empty data), `cached` (retained because the API omitted metadata), or `missing`
 (no current or previous source). This also applies when parsing is deferred with
 `metadata = FALSE`. Unrelated caller attributes are preserved across refreshes.
 If the previous object came from `add_metadata()`, omitted API metadata are
-restored from its original detail tables and complete item inventory. Such an
+restored from `metadata_original`, or from historical original detail tables and
+the complete item inventory. Such an
 object remains prepared even with `metadata = FALSE`. Older exports without
 these sources cannot safely reconstruct selections and cause a clear error;
 current API data, including explicitly empty data, still take precedence.

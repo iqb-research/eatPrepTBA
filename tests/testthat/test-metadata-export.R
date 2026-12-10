@@ -21,7 +21,7 @@ test_that("original requests retain numbered Leitidee and distinct numbered stan
     load_metadata_snapshot = function(...) stop("The complete snapshot must be reused"),
     .package = "eatPrepTBA"
   )
-  out <- add_metadata(units)
+  out <- add_metadata(units, metadata_details = TRUE)
   for (scope in c("unit", "item")) {
     values <- out[[paste0(scope, "_metadata")]][[1L]]
     expect_identical(values$Leitidee, "5 Leitidee Daten und Zufall")
@@ -46,7 +46,7 @@ test_that("stable field IDs disambiguate normalized names without merging select
     export_entry("a", "Thema A", paste0(url, "/known"), "Alt"),
     export_entry("b", "Thema-A", paste0(url, "/known"), "Alt")
   ))
-  out <- add_metadata(units)
+  out <- add_metadata(units, metadata_details = TRUE)
   expect_named(out$unit_metadata[[1L]], c("Thema_A__a", "Thema_A__b"))
   expect_identical(out$unit_metadata[[1L]]$Thema_A__a, "5 Bekannt")
   expect_identical(out$unit_metadata[[1L]]$Thema_A__b, "5 Bekannt")
@@ -60,7 +60,7 @@ test_that("a preserved removed concept remains a valid exported factor level", {
   units <- export_fixture(entries = list(export_entry(
     "topic", "Thema", "https://w3id.org/iqb/v51/im/removed", "Gespeicherter Titel"
   )))
-  out <- add_metadata(units)
+  out <- add_metadata(units, metadata_details = TRUE)
   for (scope in c("unit", "item")) {
     value <- out[[paste0(scope, "_metadata")]][[1L]]$Thema
     definitions <- extract_metadata(out)[[paste0(scope, "_md_profile")]]
@@ -76,7 +76,7 @@ test_that("annotations remain separate from controlled exported labels and level
   units <- export_fixture(entries = list(export_entry(
     "topic", "Thema", "https://w3id.org/iqb/v51/im/known", "Alter Titel", annotation = "Eigene Notiz"
   )))
-  out <- add_metadata(units)
+  out <- add_metadata(units, metadata_details = TRUE)
   expect_identical(out$unit_metadata[[1L]]$Thema, "5 Bekannt")
   expect_identical(out$unit_metadata_details[[1L]]$value_annotation, "Eigene Notiz")
   expect_identical(out$unit_metadata_details[[1L]]$value_raw_annotation, "Eigene Notiz")
@@ -105,7 +105,7 @@ test_that("missing item profiles and empty selected units retain predictable tab
   settings$item_md_profile <- NA_character_
   attr(units, "ws_settings") <- settings
   units$items_profiles[[1L]] <- empty_items_profiles()
-  out <- add_metadata(units)
+  out <- add_metadata(units, metadata_details = TRUE)
   expect_identical(nrow(out$item_metadata[[1L]]), 1L)
   expect_identical(out$item_metadata[[1L]]$item_id, "I1")
   expect_identical(nrow(out$item_metadata_details[[1L]]), 0L)

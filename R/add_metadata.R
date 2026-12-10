@@ -1,13 +1,18 @@
 #' Add metadata to units
 #'
 #' @param units Tibble holding units retrieved from [get_units()].
+#' @param metadata_details Logical. Include the original-value and resolution
+#'   detail tables? Defaults to `FALSE`. Original information is retained internally
+#'   regardless of this option.
 #'
 #' @description
 #' Adds unit and item metadata using the same vocabulary snapshot as [get_units()].
 #' Only filtering or `add_coding_scheme()` should be applied before this operation.
 #' Published vocabulary labels and codes determine the displayed `Code Title`.
-#' Original values, annotations and resolution statuses remain available in the
-#' `unit_metadata_details` and `item_metadata_details` list-columns.
+#' With `metadata_details = TRUE`, original values, annotations and resolution
+#' statuses are exposed in `unit_metadata_details` and `item_metadata_details`.
+#' The row-bound `metadata_original` list-column preserves the information needed
+#' for later processing in either mode and should be retained unchanged.
 #' Fields remain list-columns if any selected workspace profile permits multiple
 #' values. Field names that would collide are qualified with stable field IDs.
 #' Single-valued fields ignore empty entries and export identical selections once,
@@ -17,22 +22,27 @@
 #' be loaded, all required resources must succeed, or a complete previous snapshot
 #' is used with a warning. Without either, the operation fails without a partial result.
 #'
-#' @return A tibble with `unit_metadata`, `item_metadata`, and corresponding
-#'   `*_metadata_details` list-columns. [extract_metadata()] returns the field
+#' @return A tibble with `unit_metadata` and `item_metadata`. Corresponding
+#'   `*_metadata_details` list-columns are included only when requested.
+#'   [extract_metadata()] returns the field
 #'   definitions and factor levels for these displayed values.
 #' @export
-add_metadata <- function(units) {
+add_metadata <- function(units, metadata_details = FALSE) {
   cli_setting()
   checkmate::assert_tibble(units)
+  checkmate::assert_flag(metadata_details)
   assert_cols(units, c("ws_id", "unit_id"), "units")
-  prepared <- c("unit_metadata", "item_metadata", "unit_metadata_details", "item_metadata_details")
-  if (all(prepared %in% names(units)) &&
-      !any(c("unit_profiles", "items_profiles") %in% names(units)) &&
-      !is.null(attr(units, "unit_md_profile")) && !is.null(attr(units, "item_md_profile"))) {
-    # Never reinterpret an exported display table as a raw Studio payload.
-    if (!nrow(units) || metadata_snapshot_compatible(attr(units, "metadata_snapshot"), units,
-                                                    attr(units, "ws_settings"))) return(units)
-    cli::cli_abort("Prepared metadata has no complete compatible snapshot. Retrieve the units again with {.fn get_units}.")
+  profile_columns <- c("unit_profiles", "items_profiles", "items_list")
+  if (metadata_is_exported(units) &&
+      !any(c("unit_profiles", "items_profiles") %in% names(units))) {
+    # Both compact exports and historical detailed exports can be restored,
+    # but their displayed wide tables must never be treated as Studio JSON.
+    restored <- lapply(seq_len(nrow(units)), function(i) restore_exported_metadata(units[i, ]))
+    for (column in profile_columns) {
+      units[[column]] <- lapply(restored, function(x) x[[column]][[1L]])
+    }
+  } else {
+    units <- metadata_restore_profiles(units)
   }
   settings <- attr(units, "ws_settings")
   if (is.null(settings) || !"ws_id" %in% names(settings)) {
@@ -63,14 +73,17 @@ add_metadata <- function(units) {
     }
     units <- resolve_metadata_profiles(units, snapshot)
   }
+  units <- metadata_store_original(units)
 
   item <- export_metadata_scope(units, settings, snapshot, "item_md_profile", "items_profiles")
   unit <- export_metadata_scope(units, settings, snapshot, "unit_md_profile", "unit_profiles")
-  out <- dplyr::select(units, -dplyr::any_of(c("unit_profiles", "items_profiles", "items_list")))
+  out <- dplyr::select(units, -dplyr::any_of(c(profile_columns, "unit_metadata_details", "item_metadata_details")))
   out$item_metadata <- item$values
   out$unit_metadata <- unit$values
-  out$item_metadata_details <- item$details
-  out$unit_metadata_details <- unit$details
+  if (metadata_details) {
+    out$item_metadata_details <- item$details
+    out$unit_metadata_details <- unit$details
+  }
   attr(out, "ws_settings") <- settings
   attr(out, "item_md_profile") <- item$definitions
   attr(out, "unit_md_profile") <- unit$definitions

@@ -39,7 +39,7 @@ test_that("missing published titles use a chosen alias exactly once", {
   for (case in cases) {
     units <- review_resolution_units("https://example.test/vocab", NA_character_, list(case$codes),
                                     case$saved, case$annotation)
-    out <- add_metadata(units)
+    out <- add_metadata(units, metadata_details = TRUE)
     for (scope in c("unit", "item")) {
       expect_identical(out[[paste0(scope, "_metadata")]][[1L]]$Field1, case$expected)
       details <- out[[paste0(scope, "_metadata_details")]][[1L]]
@@ -73,7 +73,7 @@ test_that("missing published titles retain saved displays while excluding annota
     units <- review_resolution_units("https://example.test/vocab", NA_character_, list(codes),
                                     cases$saved[i], cases$annotation[i], cases$display[i])
     original <- serialize(units, NULL)
-    out <- add_metadata(units)
+    out <- add_metadata(units, metadata_details = TRUE)
     for (scope in c("unit", "item")) {
       expect_identical(out[[paste0(scope, "_metadata")]][[1L]]$Field1, cases$expected[i])
       details <- out[[paste0(scope, "_metadata_details")]][[1L]]
@@ -98,7 +98,7 @@ test_that("a trailing slash in a URL query keeps distinct vocabulary resources s
     c("https://example.test/vocab?edition=/", "https://example.test/vocab?edition="),
     c("First current", "Second current"), list("A", "B"), c("First saved", "Second saved")
   )
-  out <- add_metadata(units)
+  out <- add_metadata(units, metadata_details = TRUE)
   for (scope in c("unit", "item")) {
     values <- out[[paste0(scope, "_metadata")]][[1L]]
     expect_identical(values$Field1, "A First current")

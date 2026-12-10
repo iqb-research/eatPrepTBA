@@ -14,7 +14,7 @@ test_that("actual historical parser outputs migrate without inferring original s
       ))
     )
     attr(units, "metadata_snapshot") <- snapshot
-    out <- add_metadata(units)
+    out <- add_metadata(units, metadata_details = TRUE)
     expect_identical(out$unit_metadata[[1L]]$Thema[[1L]], c("A Current A", "B Current B"))
     expect_identical(out$unit_metadata_details[[1L]]$value_source[[1L]]$origin, "legacy_cache")
     expect_identical(out$unit_metadata_details[[1L]]$value_saved_display,

@@ -4,6 +4,10 @@
 #' @param units Tibble. Recently queried units of this workspace that should be updated. Please note that units that are no longer in the workspace will automatically be deleted by the procedure.
 #' @param metadata Logical. Should the metadata be added? Defaults to `TRUE`.
 #' @param unit_definition Logical. Should the unit definition be added? Defaults to `FALSE`. This function also infers the pages of the variables from the unit definition.
+#' @param metadata_details Logical. Include original values, annotations and resolution
+#'   statuses in the profile tables? Defaults to `FALSE`, which returns their compact
+#'   six-column unit and seven-column item views. Originals for prepared profiles
+#'   remain in `metadata_original` for subsequent processing regardless of this setting.
 #'
 #' @description
 #' This function returns the unit information for multiple units.
@@ -26,15 +30,18 @@
 #' Vocabulary values are resolved by concept ID against a shared metadata
 #' snapshot. Published notations and titles use the form `Code Title`, including
 #' Leitidee and primary/secondary educational standards. Original Studio values
-#' and annotations remain separate in the profile tables.
+#' and annotations remain separate in `metadata_original`; `metadata_details = TRUE`
+#' also exposes them in the profile tables. This option changes the returned view,
+#' not the metadata requests or interpretation.
 #' Online updates re-read complete current metadata, even if its change timestamp
 #' is unchanged. Definitions and other cached resources keep their own update rules.
 #' `metadata_source` distinguishes current API data (`current`, including explicit
 #' empty metadata), retained previous data (`cached`), and absent data (`missing`).
-#' Previously exported metadata are restored from their original detail tables
-#' and item identities when the API omits metadata. These already prepared data
-#' remain prepared even with `metadata = FALSE`. Older exports without original
-#' details cannot serve as a fallback and cause an explicit error in this case.
+#' Previously exported metadata are restored from their retained originals, or
+#' from older detail tables and item identities, when the API omits metadata.
+#' These already prepared data remain prepared even with `metadata = FALSE`.
+#' Older exports without original records or detail tables cannot serve as a
+#' fallback and cause an explicit error in this case.
 #' A failed metadata lookup can reuse a compatible complete previous snapshot with
 #' a warning. Without one, raw metadata remain available with unresolved status;
 #' [add_metadata()] requires a complete snapshot before producing an export.
@@ -46,7 +53,8 @@
 setGeneric("get_units", function(workspace,
                                  units = NULL,
                                  metadata = TRUE,
-                                 unit_definition = FALSE) {
+                                 unit_definition = FALSE,
+                                 metadata_details = FALSE) {
   standardGeneric("get_units")
 })
 
@@ -56,7 +64,9 @@ setMethod("get_units",
           function(workspace,
                    units = NULL,
                    metadata = TRUE,
-                   unit_definition = FALSE) {
+                   unit_definition = FALSE,
+                   metadata_details = FALSE) {
+            checkmate::assert_flag(metadata_details)
             cli_setting()
 
             base_req <- workspace@login@base_req
@@ -159,6 +169,9 @@ setMethod("get_units",
             }
             units_final <- dplyr::select(units_final, -dplyr::any_of("unit_metadata_present"))
             class(units_final) <- c("tba_units", class(units_final))
+            if (all(c("unit_profiles", "items_profiles", "items_list") %in% names(units_final))) {
+              units_final <- metadata_project_profiles(units_final, metadata_details)
+            }
 
             return(units_final)
           })
@@ -232,6 +245,8 @@ metadata_is_exported <- function(units) {
 }
 
 restore_exported_metadata <- function(unit) {
+  original <- metadata_original_profiles(unit)
+  if (!is.null(original)) return(original)
   fail <- function(reason) {
     cli::cli_abort(c(
       "Cannot restore cached metadata for workspace {.val {unit$ws_id}}, unit {.val {unit$unit_id}}: {reason}.",
@@ -305,6 +320,13 @@ refresh_unit_metadata <- function(units, current, previous = NULL, prepare = TRU
     old_row <- previous_rows[i]
     cached <- if (!is.na(old_row)) previous[old_row, ] else NULL
     available <- !is.null(cached) && !identical(cached[["metadata_source"]], "missing")
+    if (prepare && available) {
+      original <- metadata_original_profiles(cached)
+      if (!is.null(original)) {
+        source[i] <<- "cached"
+        return(original)
+      }
+    }
     if (prepare && available && all(columns %in% names(cached)) &&
         all(vapply(columns, function(column) is.data.frame(cached[[column]][[1L]]), logical(1)))) {
       source[i] <<- "cached"

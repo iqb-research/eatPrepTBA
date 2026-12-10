@@ -54,12 +54,12 @@ local_export_refresh <- function(.env = parent.frame()) {
 test_that("exported metadata survives refresh without an API metadata payload", {
   state <- local_export_refresh()
   workspace <- fake_studio_workspace()
-  parsed <- get_units(workspace)
-  exported <- add_metadata(parsed)
+  parsed <- get_units(workspace, metadata_details = TRUE)
+  exported <- add_metadata(parsed, metadata_details = TRUE)
   before <- serialize(exported, NULL)
   state$unit$metadata <- NULL
 
-  refreshed <- get_units(workspace, units = exported)
+  refreshed <- get_units(workspace, units = exported, metadata_details = TRUE)
   expect_identical(refreshed$metadata_source, "cached")
   expect_identical(refreshed$unit_profiles[[1L]]$value_text, "5 Leitidee Daten und Zufall")
   expect_identical(refreshed$unit_profiles[[1L]]$value_source,
@@ -68,7 +68,7 @@ test_that("exported metadata survives refresh without an API metadata payload", 
                    parsed$items_profiles[[1L]]$value_source)
   expect_identical(refreshed$items_list, parsed$items_list)
   expect_identical(refreshed$items_list[[1L]]$item_id, c("I1", "empty", "I3"))
-  again <- add_metadata(refreshed)
+  again <- add_metadata(refreshed, metadata_details = TRUE)
   expect_identical(again$unit_metadata, exported$unit_metadata)
   expect_identical(again$item_metadata, exported$item_metadata)
   expect_identical(again$item_metadata_details[[1L]]$value_raw_annotation,
@@ -92,11 +92,11 @@ test_that("metadata FALSE retains exported sources as prepared profiles", {
 test_that("restored exports resolve original selections against the current snapshot", {
   state <- local_export_refresh()
   workspace <- fake_studio_workspace()
-  exported <- add_metadata(get_units(workspace))
+  exported <- add_metadata(get_units(workspace), metadata_details = TRUE)
   state$unit$metadata <- NULL
   state$snapshot$vocabularies[[1L]]$notations[[1L]] <- "6"
   state$snapshot$vocabularies[[1L]]$label[[1L]] <- "Current title"
-  refreshed <- add_metadata(get_units(workspace, units = exported))
+  refreshed <- add_metadata(get_units(workspace, units = exported), metadata_details = TRUE)
   expect_identical(refreshed$unit_metadata[[1L]]$Leitidee, "6 Current title")
   expect_identical(refreshed$unit_metadata_details[[1L]]$value_source,
                    exported$unit_metadata_details[[1L]]$value_source)
@@ -126,8 +126,10 @@ test_that("empty exports remain empty and explicit empty API metadata replaces e
 test_that("old exports require original details only when current metadata is missing", {
   state <- local_export_refresh()
   workspace <- fake_studio_workspace()
-  exported <- add_metadata(get_units(workspace))
-  legacy <- dplyr::select(exported, -unit_metadata_details, -item_metadata_details, -metadata_source)
+  exported <- add_metadata(get_units(workspace), metadata_details = TRUE)
+  legacy <- dplyr::select(exported, -dplyr::any_of(c(
+    "unit_metadata_details", "item_metadata_details", "metadata_source", "metadata_original"
+  )))
   current_raw <- state$unit$metadata
   state$unit$metadata <- NULL
   for (prepare in c(TRUE, FALSE)) {
@@ -144,12 +146,13 @@ test_that("old exports require original details only when current metadata is mi
 test_that("incomplete exported sources fail before claiming a cached value", {
   state <- local_export_refresh()
   workspace <- fake_studio_workspace()
-  exported <- add_metadata(get_units(workspace))
+  exported <- add_metadata(get_units(workspace), metadata_details = TRUE)
   state$unit$metadata <- NULL
-  missing_source <- exported
+  # Exercise historical exports without the new internal original-data column.
+  missing_source <- dplyr::select(exported, -metadata_original)
   missing_source$unit_metadata_details[[1L]]$value_source <- NULL
   expect_error(get_units(workspace, units = missing_source), class = "metadata_cache_unrecoverable")
-  missing_item <- exported
+  missing_item <- dplyr::select(exported, -metadata_original)
   missing_item$item_metadata[[1L]] <- missing_item$item_metadata[[1L]][-1L, ]
   expect_error(get_units(workspace, units = missing_item), class = "metadata_cache_unrecoverable")
 })

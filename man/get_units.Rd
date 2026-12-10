@@ -6,9 +6,21 @@
 \alias{get_units,WorkspaceStudio-method}
 \title{Get multiple units with resources}
 \usage{
-get_units(workspace, units = NULL, metadata = TRUE, unit_definition = FALSE)
+get_units(
+  workspace,
+  units = NULL,
+  metadata = TRUE,
+  unit_definition = FALSE,
+  metadata_details = FALSE
+)
 
-\S4method{get_units}{WorkspaceStudio}(workspace, units = NULL, metadata = TRUE, unit_definition = FALSE)
+\S4method{get_units}{WorkspaceStudio}(
+  workspace,
+  units = NULL,
+  metadata = TRUE,
+  unit_definition = FALSE,
+  metadata_details = FALSE
+)
 }
 \arguments{
 \item{workspace}{\linkS4class{Workspace}. Workspace information necessary to retrieve unit information and resources from the API.}
@@ -18,6 +30,11 @@ get_units(workspace, units = NULL, metadata = TRUE, unit_definition = FALSE)
 \item{metadata}{Logical. Should the metadata be added? Defaults to \code{TRUE}.}
 
 \item{unit_definition}{Logical. Should the unit definition be added? Defaults to \code{FALSE}. This function also infers the pages of the variables from the unit definition.}
+
+\item{metadata_details}{Logical. Include original values, annotations and resolution
+statuses in the profile tables? Defaults to \code{FALSE}, which returns their compact
+six-column unit and seven-column item views. Originals for prepared profiles
+remain in \code{metadata_original} for subsequent processing regardless of this setting.}
 }
 \value{
 A tibble.
@@ -43,15 +60,18 @@ in preference to legacy page fields.
 Vocabulary values are resolved by concept ID against a shared metadata
 snapshot. Published notations and titles use the form \verb{Code Title}, including
 Leitidee and primary/secondary educational standards. Original Studio values
-and annotations remain separate in the profile tables.
+and annotations remain separate in \code{metadata_original}; \code{metadata_details = TRUE}
+also exposes them in the profile tables. This option changes the returned view,
+not the metadata requests or interpretation.
 Online updates re-read complete current metadata, even if its change timestamp
 is unchanged. Definitions and other cached resources keep their own update rules.
 \code{metadata_source} distinguishes current API data (\code{current}, including explicit
 empty metadata), retained previous data (\code{cached}), and absent data (\code{missing}).
-Previously exported metadata are restored from their original detail tables
-and item identities when the API omits metadata. These already prepared data
-remain prepared even with \code{metadata = FALSE}. Older exports without original
-details cannot serve as a fallback and cause an explicit error in this case.
+Previously exported metadata are restored from their retained originals, or
+from older detail tables and item identities, when the API omits metadata.
+These already prepared data remain prepared even with \code{metadata = FALSE}.
+Older exports without original records or detail tables cannot serve as a
+fallback and cause an explicit error in this case.
 A failed metadata lookup can reuse a compatible complete previous snapshot with
 a warning. Without one, raw metadata remain available with unresolved status;
 \code{\link[=add_metadata]{add_metadata()}} requires a complete snapshot before producing an export.

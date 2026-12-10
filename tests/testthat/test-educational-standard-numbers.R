@@ -55,7 +55,7 @@ test_that("get_units attaches educational standard numbers to fresh and cached S
   )
 
   workspace <- fake_studio_workspace()
-  units <- get_units(workspace)
+  units <- get_units(workspace, metadata_details = TRUE)
   items <- units$items_profiles[[1]]
 
   expect_equal(items$value_id, c(ids, ids[1]))
@@ -70,7 +70,7 @@ test_that("get_units attaches educational standard numbers to fresh and cached S
   expect_equal(vocabulary_calls, sub("/$", "", vocabulary_url))
 
   units$items_profiles[[1]]$value_text[1:3] <- c("Gespeicherter Standard", " ", "3.4 Ignorierter Standard")
-  updated <- get_units(workspace, units = units)
+  updated <- get_units(workspace, units = units, metadata_details = TRUE)
 
   # D3: edits to generated cache text do not supersede current Studio sources.
   expect_equal(updated$items_profiles[[1]]$value_text, expected)
@@ -78,7 +78,7 @@ test_that("get_units attaches educational standard numbers to fresh and cached S
   expect_equal(vocabulary_calls, rep(sub("/$", "", vocabulary_url), 2))
 
   vocabulary_available <- FALSE
-  expect_warning(unresolved <- get_units(workspace), class = "metadata_snapshot_unavailable")
+  expect_warning(unresolved <- get_units(workspace, metadata_details = TRUE), class = "metadata_snapshot_unavailable")
 
   expect_equal(unresolved$items_profiles[[1]]$value_text, c(
     "Prim\u00e4rer Standard", "Sekund\u00e4rer Standard", "5. Schon nummerierter Standard",
@@ -88,7 +88,7 @@ test_that("get_units attaches educational standard numbers to fresh and cached S
   expect_true(all(unresolved$items_profiles[[1]]$value_status == "unavailable"))
 
   # D5: a failed refresh can reuse the complete earlier snapshot, visibly.
-  expect_warning(fallback <- get_units(workspace, units = updated), class = "metadata_snapshot_stale")
+  expect_warning(fallback <- get_units(workspace, units = updated, metadata_details = TRUE), class = "metadata_snapshot_stale")
   expect_equal(fallback$items_profiles[[1]]$value_text, expected)
   expect_true(attr(fallback, "metadata_snapshot")$stale)
   expect_equal(vocabulary_calls, rep(sub("/$", "", vocabulary_url), 4))
@@ -130,7 +130,7 @@ test_that("add_metadata uses published standard numbers and canonical labels fro
     vocabularies = stats::setNames(list(vocabulary), vocabulary_url)
   )
 
-  out <- add_metadata(units)
+  out <- add_metadata(units, metadata_details = TRUE)
 
   for (column in c("item_metadata", "unit_metadata")) {
     row <- out[[column]][[1]]

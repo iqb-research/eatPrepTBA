@@ -35,7 +35,7 @@ test_that("a blank published title never promotes an annotation-only display to 
   expect_identical(units$unit_profiles[[1L]]$value_text, NA_character_)
   resolved <- resolve_metadata_profiles(units, attr(units, "metadata_snapshot"))
   expect_identical(resolved$unit_profiles[[1L]]$value_text, NA_character_)
-  out <- add_metadata(resolved)
+  out <- add_metadata(resolved, metadata_details = TRUE)
   for (scope in c("unit", "item")) {
     expect_identical(out[[paste0(scope, "_metadata")]][[1L]]$Thema, NA_character_)
     details <- out[[paste0(scope, "_metadata_details")]][[1L]]
@@ -69,7 +69,7 @@ test_that("published titles and codes remain separate from annotation-only saved
   for (i in seq_len(nrow(cases))) {
     code <- if (is.na(cases$code[i])) character() else cases$code[i]
     units <- annotation_review_units(cases$saved[i], cases$published[i], code)
-    out <- add_metadata(units)
+    out <- add_metadata(units, metadata_details = TRUE)
     for (scope in c("unit", "item")) {
       value <- out[[paste0(scope, "_metadata")]][[1L]]$Thema
       expect_identical(value, cases$expected[i], info = paste("case", i, scope))
@@ -95,7 +95,7 @@ test_that("a confirmed title equal to an annotation remains a controlled title",
   )
   for (published in c(NA_character_, "Eigener Hinweis")) {
     units <- annotation_review_units(saved_label = "Eigener Hinweis", published_label = published)
-    out <- add_metadata(units)
+    out <- add_metadata(units, metadata_details = TRUE)
     expect_identical(out$unit_metadata[[1L]]$Thema, "Eigener Hinweis")
     expect_identical(out$unit_metadata_details[[1L]]$value_annotation, "  Eigener Hinweis  ")
     definition <- extract_metadata(out)$unit_md_profile

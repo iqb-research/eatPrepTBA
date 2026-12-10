@@ -112,7 +112,7 @@ test_that("online refresh uses current item identity and metadata without a time
   expect_identical(updated$unit_codes, first$unit_codes)
 
   state$vocabulary$hasTopConcept[[1L]]$notation <- list()
-  removed <- get_units(workspace, units = updated)
+  removed <- get_units(workspace, units = updated, metadata_details = TRUE)
   expect_identical(removed$unit_profiles[[1L]]$value_text, "Aktueller Titel")
   expect_true(is.na(removed$unit_profiles[[1L]]$value_notation))
 })

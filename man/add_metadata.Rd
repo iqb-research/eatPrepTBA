@@ -4,22 +4,29 @@
 \alias{add_metadata}
 \title{Add metadata to units}
 \usage{
-add_metadata(units)
+add_metadata(units, metadata_details = FALSE)
 }
 \arguments{
 \item{units}{Tibble holding units retrieved from \code{\link[=get_units]{get_units()}}.}
+
+\item{metadata_details}{Logical. Include the original-value and resolution
+detail tables? Defaults to \code{FALSE}. Original information is retained internally
+regardless of this option.}
 }
 \value{
-A tibble with \code{unit_metadata}, \code{item_metadata}, and corresponding
-\verb{*_metadata_details} list-columns. \code{\link[=extract_metadata]{extract_metadata()}} returns the field
+A tibble with \code{unit_metadata} and \code{item_metadata}. Corresponding
+\verb{*_metadata_details} list-columns are included only when requested.
+\code{\link[=extract_metadata]{extract_metadata()}} returns the field
 definitions and factor levels for these displayed values.
 }
 \description{
 Adds unit and item metadata using the same vocabulary snapshot as \code{\link[=get_units]{get_units()}}.
 Only filtering or \code{add_coding_scheme()} should be applied before this operation.
 Published vocabulary labels and codes determine the displayed \verb{Code Title}.
-Original values, annotations and resolution statuses remain available in the
-\code{unit_metadata_details} and \code{item_metadata_details} list-columns.
+With \code{metadata_details = TRUE}, original values, annotations and resolution
+statuses are exposed in \code{unit_metadata_details} and \code{item_metadata_details}.
+The row-bound \code{metadata_original} list-column preserves the information needed
+for later processing in either mode and should be retained unchanged.
 Fields remain list-columns if any selected workspace profile permits multiple
 values. Field names that would collide are qualified with stable field IDs.
 Single-valued fields ignore empty entries and export identical selections once,

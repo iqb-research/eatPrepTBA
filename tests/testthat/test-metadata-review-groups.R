@@ -30,7 +30,7 @@ test_that("export splitting retains unit order and empty metadata scopes", {
   units$items_profiles[[2L]] <- units$items_profiles[[2L]][0, ]
   units$items_list[[2L]] <- units$items_list[[2L]][0, ]
   before <- serialize(units, NULL)
-  out <- add_metadata(units)
+  out <- add_metadata(units, metadata_details = TRUE)
   expect_identical(out$unit_id, c(20L, 3L, 100L))
   expect_identical(vapply(out$unit_metadata, function(x) x$Thema, character(1)), c("5 Bekannt", NA, "5 Bekannt"))
   expect_identical(vapply(out$unit_metadata_details, nrow, integer(1)), c(1L, 0L, 1L))

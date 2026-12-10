@@ -8,8 +8,9 @@
 #' `profile_entry_id` identifies the field independently of its label. The levels
 #' include preserved values of concepts that are no longer published.
 #' The optional `metadata_snapshot` entry describes the resources used to resolve
-#' the values. Annotations and original values are in the units' corresponding
-#' `*_metadata_details` list-columns, not in the controlled factor levels.
+#' the values. Annotations and original values can be exposed in the corresponding
+#' `*_metadata_details` list-columns with `add_metadata(..., metadata_details = TRUE)`;
+#' they are not included in the controlled factor levels.
 #'
 #' @return A list containing the tibbles `ws_settings`, `item_md_profile`, and
 #'   `unit_md_profile`, and `metadata_snapshot` when available.

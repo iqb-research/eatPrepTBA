@@ -24,7 +24,12 @@ read_metadata <- function(units) {
                                    ))) %>%
       tidyr::unnest(unit_metadata)
   } else {
-    units %>%
-      dplyr::select(-unit_metadata)
+    units <- dplyr::select(units, -unit_metadata)
+    if (nrow(units) == 0L) {
+      for (column in c("unit_profiles", "items_profiles", "items_list")) {
+        units[[column]] <- list()
+      }
+    }
+    units
   }
 }

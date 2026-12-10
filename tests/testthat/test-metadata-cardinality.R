@@ -25,7 +25,7 @@ test_that("scalar exports collapse repeated selections but retain every original
   )
   for (units in fixtures) {
     original <- serialize(units, NULL)
-    out <- add_metadata(units)
+    out <- add_metadata(units, metadata_details = TRUE)
     for (scope in c("unit", "item")) {
       expect_identical(out[[paste0(scope, "_metadata")]][[1L]]$Thema, "5 Bekannt")
       details <- out[[paste0(scope, "_metadata_details")]][[1L]]
@@ -47,7 +47,7 @@ test_that("scalar empty field entries do not hide a value in either ordering", {
   cases <- list(list(empty, filled, missing), list(filled, empty, blank), list(empty, missing, blank))
   for (i in seq_along(cases)) {
     units <- cardinality_fixture(cases[[i]])
-    out <- add_metadata(units)
+    out <- add_metadata(units, metadata_details = TRUE)
     for (scope in c("unit", "item")) {
       expected <- if (i == 3L) NA_character_ else "5 Bekannt"
       expect_identical(out[[paste0(scope, "_metadata")]][[1L]]$Thema, expected)
@@ -111,7 +111,7 @@ test_that("multiple fields keep selection ordering duplicates and empty entries"
     export_entry("topic", "Thema", vocabulary$id[c(2L, 1L, 1L)], c("Old B", "Old A", "Old A"))
   )
   units <- cardinality_fixture(entries, multiple = TRUE, vocabulary = vocabulary)
-  out <- add_metadata(units)
+  out <- add_metadata(units, metadata_details = TRUE)
   for (scope in c("unit", "item")) {
     expect_identical(out[[paste0(scope, "_metadata")]][[1L]]$Thema,
                      list(c(NA_character_, "2 B", "1 A", "1 A")))
