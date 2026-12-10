@@ -21,8 +21,10 @@
 #' Output columns are created only for fields present in the active source
 #' metadata, including explicitly empty fields. Missing multiple selections remain
 #' `NULL` list elements; a present entry without a display value retains `NA`.
-#' Single-valued fields ignore empty entries and export identical selections once,
-#' retaining all original records in the details. Conflicting values cause an error
+#' Field columns follow their first appearance in the source metadata.
+#' Single-valued fields export identical selections once and ignore empty entries
+#' alongside populated selections. Otherwise one `NA` remains, including in shared
+#' list-columns. All original records remain in the details. Conflicting values cause an error
 #' identifying the workspace, unit, item (if applicable), and field.
 #' A complete compatible snapshot is reused without another request. If one must
 #' be loaded, all required resources must succeed, or a complete previous snapshot
@@ -241,7 +243,12 @@ export_metadata_scope <- function(units, settings, snapshot, md_profile, profile
     single <- !definitions$multiple[selected$.field_row]
     populated <- !is.na(metadata_text(selected$value_id)) | !is.na(metadata_text(selected$value_text))
     repeated <- duplicated(selected[c(keys, ".field_row", "value_id", "value_text")])
-    selected <- selected[!single | (populated & !repeated), , drop = FALSE]
+    groups <- do.call(paste, c(selected[c(keys, ".field_row")], sep = "\n"))
+    # Keep one placeholder only when this scalar field has no populated selection.
+    # Its NA must survive even if another profile makes the output a list-column.
+    empty <- single & !populated & !groups %in% groups[populated] & !duplicated(groups)
+    selected$value_text[empty] <- NA_character_
+    selected <- selected[!single | (populated & !repeated) | empty, , drop = FALSE]
   }
   if (nrow(selected)) {
     counts <- selected %>%
@@ -284,6 +291,7 @@ export_metadata_scope <- function(units, settings, snapshot, md_profile, profile
       base[[name]] <- vapply(values, function(x) if (!length(x)) NA_character_ else as.character(x[[1L]]), character(1))
     }
   }
+  base <- base[c(setdiff(names(base), output_names), output_names)]
   # Values and their factor levels share field identity; missing concept matches
   # cannot erase the field's type/cardinality or drop an observed preserved value.
   definitions$metadata_levels <- lapply(seq_len(nrow(definitions)), function(i) {

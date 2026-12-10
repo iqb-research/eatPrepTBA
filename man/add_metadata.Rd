@@ -35,8 +35,10 @@ field IDs remain available in the optional details and extracted definitions.
 Output columns are created only for fields present in the active source
 metadata, including explicitly empty fields. Missing multiple selections remain
 \code{NULL} list elements; a present entry without a display value retains \code{NA}.
-Single-valued fields ignore empty entries and export identical selections once,
-retaining all original records in the details. Conflicting values cause an error
+Field columns follow their first appearance in the source metadata.
+Single-valued fields export identical selections once and ignore empty entries
+alongside populated selections. Otherwise one \code{NA} remains, including in shared
+list-columns. All original records remain in the details. Conflicting values cause an error
 identifying the workspace, unit, item (if applicable), and field.
 A complete compatible snapshot is reused without another request. If one must
 be loaded, all required resources must succeed, or a complete previous snapshot

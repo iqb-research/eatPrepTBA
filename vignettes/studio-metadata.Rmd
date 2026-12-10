@@ -48,6 +48,9 @@ but is empty remains a column, even if all its values are `NA`. Unused profile
 definitions do not add empty columns; the complete definitions remain available
 through `extract_metadata()`. In multiple-value list-columns, an absent selection
 is `NULL`, while a present entry without a display value retains `NA`.
+This also applies to an empty single-value field when another workspace permits
+multiple values for the same output column. Field columns follow their first
+appearance in the source metadata, including columns containing only `NA`.
 
 Both modes retain a `metadata_original` list-column with the full source-backed
 profile tables and item inventory for each unit. Keep this internal column
