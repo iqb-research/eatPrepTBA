@@ -18,6 +18,9 @@
 #' column across workspaces, even if IDs differ or another profile has a collision.
 #' Names that collide within a profile or with item identity columns are qualified;
 #' field IDs remain available in the optional details and extracted definitions.
+#' Output columns are created only for fields present in the active source
+#' metadata, including explicitly empty fields. Missing multiple selections remain
+#' `NULL` list elements; a present entry without a display value retains `NA`.
 #' Single-valued fields ignore empty entries and export identical selections once,
 #' retaining all original records in the details. Conflicting values cause an error
 #' identifying the workspace, unit, item (if applicable), and field.
@@ -227,9 +230,11 @@ export_metadata_scope <- function(units, settings, snapshot, md_profile, profile
   } else {
     base <- tibble::tibble(.unit_row = seq_len(nrow(units)))
   }
-  output_names <- unique(definitions$profile_output_name)
-  multi <- vapply(output_names, function(name) any(definitions$multiple[definitions$profile_output_name == name]), logical(1))
   selected <- rows[!is.na(rows$.field_row), , drop = FALSE]
+  # Source presence defines the export schema, including explicitly empty fields.
+  # Keep the complete definitions separately for validation and factor levels.
+  output_names <- unique(selected$profile_output_name)
+  multi <- vapply(output_names, function(name) any(definitions$multiple[definitions$profile_output_name == name]), logical(1))
   if (nrow(selected)) {
     # Cardinality concerns selections, not repeated source records. Simplify only
     # single-valued fields; the complete source rows remain in the details below.
@@ -272,9 +277,9 @@ export_metadata_scope <- function(units, settings, snapshot, md_profile, profile
     base <- dplyr::left_join(base, values, by = keys, relationship = "one-to-one")
   }
   for (name in output_names) {
-    values <- if (name %in% names(base)) base[[name]] else rep(list(character()), nrow(base))
+    values <- if (name %in% names(base)) base[[name]] else rep(list(NULL), nrow(base))
     if (multi[[name]]) {
-      base[[name]] <- lapply(values, function(x) if (is.null(x)) character() else as.character(x))
+      base[[name]] <- lapply(values, function(x) if (is.null(x)) NULL else as.character(x))
     } else {
       base[[name]] <- vapply(values, function(x) if (!length(x)) NA_character_ else as.character(x[[1L]]), character(1))
     }

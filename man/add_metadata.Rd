@@ -32,6 +32,9 @@ values. A field name that is unique within its profile remains a shared output
 column across workspaces, even if IDs differ or another profile has a collision.
 Names that collide within a profile or with item identity columns are qualified;
 field IDs remain available in the optional details and extracted definitions.
+Output columns are created only for fields present in the active source
+metadata, including explicitly empty fields. Missing multiple selections remain
+\code{NULL} list elements; a present entry without a display value retains \code{NA}.
 Single-valued fields ignore empty entries and export identical selections once,
 retaining all original records in the details. Conflicting values cause an error
 identifying the workspace, unit, item (if applicable), and field.

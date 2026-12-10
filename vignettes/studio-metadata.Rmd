@@ -42,6 +42,13 @@ resolution, validation or resource requests. A compact result can be passed back
 to `add_metadata(..., metadata_details = TRUE)` without downloading the metadata
 again when its snapshot remains compatible.
 
+In both modes, wide tables create columns only for fields that occur in the
+active source metadata of the selected units or items. A field that was supplied
+but is empty remains a column, even if all its values are `NA`. Unused profile
+definitions do not add empty columns; the complete definitions remain available
+through `extract_metadata()`. In multiple-value list-columns, an absent selection
+is `NULL`, while a present entry without a display value retains `NA`.
+
 Both modes retain a `metadata_original` list-column with the full source-backed
 profile tables and item inventory for each unit. Keep this internal column
 unchanged: it carries the originals through filtering, reordering and RDS storage

@@ -111,7 +111,7 @@ test_that("empty exports remain empty and explicit empty API metadata replaces e
   state$unit$metadata <- list()
   empty <- add_metadata(get_units(workspace, units = previous))
   expect_identical(empty$metadata_source, "current")
-  expect_true(all(is.na(empty$unit_metadata[[1L]]$Leitidee)))
+  expect_named(empty$unit_metadata[[1L]], character())
   expect_true(all(is.na(empty$item_metadata[[1L]]$item_id)))
   state$unit$metadata <- NULL
   for (prepare in c(TRUE, FALSE)) {
