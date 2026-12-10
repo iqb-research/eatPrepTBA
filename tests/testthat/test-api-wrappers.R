@@ -659,7 +659,11 @@ test_that("get_units prepares Studio unit metadata without live API calls", {
         states = list(tibble::tibble(state_id = 1, state_label = "Open", state_color = "#fff"))
       )
     },
-    run_safe = function(req, error_message = NULL, default = NULL) {
+    .package = "eatPrepTBA"
+  )
+  testthat::local_mocked_bindings(
+    req_perform = function(req, ...) req,
+    resp_body_json = function(...) {
       list(
         list(
           id = 10,
@@ -688,7 +692,7 @@ test_that("get_units prepares Studio unit metadata without live API calls", {
         )
       )
     },
-    .package = "eatPrepTBA"
+    .package = "httr2"
   )
 
   out <- get_units(fake_studio_workspace(), metadata = FALSE, unit_definition = FALSE)

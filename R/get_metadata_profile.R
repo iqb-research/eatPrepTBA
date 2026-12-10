@@ -1,114 +1,183 @@
-#' Get a unit with resources
-#'
-#' @param url JSON file for the Skohub metadata profile.
-#'
-#' @description
-#' This function only returns the unit information and coding scheme for a single unit. To retrieve multiple units, use [get_units()].
-#'
-#' @return A tibble.
-#'
+# Field definitions survive missing concepts; they are independent of vocabulary rows.
+empty_metadata_fields <- function() {
+  tibble::tibble(
+    profile_entry_id = character(), profile_name = character(),
+    profile_label = character(), profile_type = character(), multiple = logical(),
+    vocabulary_url = character()
+  )
+}
+
+canonical_vocabulary_url <- function(url) {
+  url <- trimws(as.character(url), whitespace = "[\\h\\v]")
+  url[!is.na(url) & !nzchar(url)] <- NA_character_
+  sub("/index\\.json$", "", sub("/+$", "", url))
+}
+
+metadata_invalid <- function(message, resource = NULL, parent = NULL) {
+  rlang::abort(message, class = "metadata_invalid", resource = resource, parent = parent)
+}
+
+parse_metadata_fields <- function(profile, resource = NULL) {
+  if (!is.list(profile) || is.null(names(profile)) ||
+      !any(c("groups", "entries") %in% names(profile))) {
+    metadata_invalid("The metadata profile must contain groups or entries.", resource)
+  }
+  entries <- list()
+  visit <- function(node) {
+    if (!is.list(node)) metadata_invalid("Invalid metadata profile group.", resource)
+    if (!is.null(node$entries)) {
+      if (!is.list(node$entries) || !is.null(names(node$entries))) {
+        metadata_invalid("Metadata profile entries must be an array.", resource)
+      }
+      entries <<- c(entries, node$entries)
+    }
+    if (!is.null(node$groups)) {
+      if (!is.list(node$groups) || !is.null(names(node$groups))) {
+        metadata_invalid("Metadata profile groups must be an array.", resource)
+      }
+      lapply(node$groups, visit)
+    }
+    invisible(NULL)
+  }
+  visit(profile)
+  if (!length(entries)) return(empty_metadata_fields())
+  fields <- lapply(entries, function(entry) {
+    if (!is.list(entry)) metadata_invalid("Invalid metadata profile entry.", resource)
+    id <- read_scalar_character(entry$id)
+    type <- tolower(read_scalar_character(entry$type))
+    if (is.na(id) || !nzchar(trimws(id)) || is.na(type) || !nzchar(type)) {
+      metadata_invalid("Every metadata field needs a stable id and type.", resource)
+    }
+    label <- read_text_value(entry$label)
+    if (is.na(label) || !nzchar(trimws(label))) label <- id
+    parameters <- entry$parameters
+    if (!is.null(parameters) && !is.list(parameters)) {
+      metadata_invalid("Metadata field parameters must be an object.", resource)
+    }
+    multiple <- read_scalar_logical(parameters$allowMultipleValues)
+    if (is.na(multiple)) multiple <- FALSE
+    url <- canonical_vocabulary_url(read_scalar_character(parameters$url))
+    if (type == "vocabulary" && is.na(url)) {
+      metadata_invalid(paste0("Vocabulary field '", id, "' has no vocabulary URL."), resource)
+    }
+    tibble::tibble(
+      profile_entry_id = id, profile_name = clean_profile_name(label, id),
+      profile_label = label, profile_type = type, multiple = multiple,
+      vocabulary_url = if (type == "vocabulary") url else NA_character_
+    )
+  })
+  fields <- dplyr::bind_rows(fields)
+  if (anyDuplicated(fields$profile_entry_id)) {
+    metadata_invalid("Metadata profile field IDs must be unique.", resource)
+  }
+  fields
+}
+
+read_metadata_fields <- function(url) {
+  parse_metadata_fields(read_metadata_json(url), resource = url)
+}
+
+empty_metadata_vocabulary <- function() {
+  tibble::tibble(id = character(), label = character(), notations = list())
+}
+
+parse_metadata_vocabulary <- function(document, resource = NULL) {
+  if (!is.list(document) || !"hasTopConcept" %in% names(document) ||
+      !is.list(document$hasTopConcept) || !is.null(names(document$hasTopConcept))) {
+    metadata_invalid("The vocabulary must contain a hasTopConcept array.", resource)
+  }
+  rows <- list()
+  visit <- function(concepts) {
+    if (!is.list(concepts) || !is.null(names(concepts))) {
+      metadata_invalid("Vocabulary children must be an array.", resource)
+    }
+    for (concept in concepts) {
+      if (!is.list(concept)) metadata_invalid("Invalid vocabulary concept.", resource)
+      id <- read_scalar_character(concept$id)
+      if (is.na(id) || !nzchar(trimws(id))) {
+        metadata_invalid("Every vocabulary concept needs an id.", resource)
+      }
+      labels <- concept$prefLabel
+      label <- if (is.list(labels) && !is.null(names(labels))) {
+        preferred <- labels[["de"]]
+        if (is.null(preferred) || !length(preferred) || !nzchar(trimws(preferred[[1L]]))) {
+          preferred <- unlist(labels, use.names = FALSE)
+          preferred <- preferred[!is.na(preferred) & nzchar(trimws(preferred))]
+        }
+        read_scalar_character(preferred)
+      } else {
+        read_scalar_character(concept[["prefLabel.de"]])
+      }
+      if (!is.na(label) && !nzchar(trimws(label))) label <- NA_character_
+      notations <- as.character(unlist(concept$notation, use.names = FALSE))
+      notations <- trimws(notations, whitespace = "[\\h\\v]")
+      notations <- unique(notations[!is.na(notations) & nzchar(notations)])
+      rows[[length(rows) + 1L]] <<- tibble::tibble(id = id, label = label, notations = list(notations))
+      if (!is.null(concept$narrower)) visit(concept$narrower)
+    }
+  }
+  visit(document$hasTopConcept)
+  if (!length(rows)) return(empty_metadata_vocabulary())
+  vocabulary <- dplyr::bind_rows(rows)
+  indices <- split(seq_len(nrow(vocabulary)), factor(vocabulary$id, levels = unique(vocabulary$id)))
+  dplyr::bind_rows(lapply(indices, function(index) {
+    labels <- unique(vocabulary$label[index])
+    labels <- labels[!is.na(labels)]
+    if (length(labels) > 1L) {
+      metadata_invalid(paste0("Conflicting labels for vocabulary concept '", vocabulary$id[index[1L]], "'."), resource)
+    }
+    tibble::tibble(
+      id = vocabulary$id[index[1L]], label = if (length(labels)) labels[[1L]] else NA_character_,
+      notations = list(unique(unlist(vocabulary$notations[index], use.names = FALSE)))
+    )
+  }))
+}
+
+read_metadata_vocabulary <- function(url, timeout = 10) {
+  url <- canonical_vocabulary_url(url)
+  parse_metadata_vocabulary(read_metadata_json(paste0(url, "/index.json"), timeout = timeout), resource = url)
+}
+
+# Compatibility helpers; production resolution uses normalized snapshot tables.
+narrow_profile_list <- function(x) {
+  vocabulary <- parse_metadata_vocabulary(list(hasTopConcept = x))
+  tibble::tibble(
+    id = vocabulary$id, prefLabel.de = vocabulary$label,
+    notation = vapply(vocabulary$notations, function(x) if (length(x)) x[[1L]] else NA_character_, character(1)),
+    notations = vocabulary$notations
+  )
+}
+
+prepare_profile_list <- function(url, timeout = 10) {
+  if (is.na(url)) {
+    return(tibble::tibble(id = NA_character_, prefLabel.de = NA_character_,
+                          notation = NA_character_, notations = list(character())))
+  }
+  vocabulary <- read_metadata_vocabulary(url, timeout = if (is.null(timeout)) 10 else timeout)
+  tibble::tibble(
+    id = vocabulary$id, prefLabel.de = vocabulary$label,
+    notation = vapply(vocabulary$notations, function(x) if (length(x)) x[[1L]] else NA_character_, character(1)),
+    notations = vocabulary$notations
+  )
+}
+
+#' Read a metadata profile and its controlled values
+#' @param url URL of the metadata profile.
+#' @return A tibble with field definitions and a nested data column.
 #' @keywords internal
 get_metadata_profile <- function(url) {
-  # input validation
-  checkmate::assert_character(url, len = 1)
-
-  str_replacements <- "[-:/ \\*]+"
-  str_removals <- "[\\(\\)]"
-
-  profile <- jsonlite::read_json(url)
-
-  profile_prepared <-
-    profile %>%
-    get_deepest_elements("entries") %>%
-    purrr::list_flatten() %>%
-    purrr::map(function(x) unlist(x) %>% as.list() %>% tibble::as_tibble()) %>%
-    dplyr::bind_rows() %>%
-    dplyr::mutate(
-      profile_name = stringr::str_replace_all(label.value, str_replacements, "_") %>%
-        stringr::str_remove_all(str_removals)
-    )
-
-  profile_read <-
-    profile_prepared %>%
-    dplyr::select(profile_name,
-                  profile_id = id,
-                  profile_label = label.value,
-                  profile_url = parameters.url,
-                  profile_type = type,
-                  multiple = parameters.allowMultipleValues) %>%
-    dplyr::mutate(
-      profile = purrr::map(profile_url, prepare_profile_list)
-    ) %>%
-    tidyr::unnest(profile)
-
-  # Merge notation
-  if (tibble::has_name(profile_read, "notation")) {
-    profile_read <-
-      profile_read %>%
-      dplyr::mutate(
-        prefLabel.de = dplyr::case_when(
-          is_educational_standard_field(profile_name) &
-            (is.na(prefLabel.de) | trimws(prefLabel.de) %in% "" |
-               trimws(notation) %in% "" | has_standard_number(prefLabel.de, notation)) ~ prefLabel.de,
-          !is.na(notation) ~ stringr::str_glue("{{{notation}}} {prefLabel.de}") %>% as.character(),
-          .default = prefLabel.de
-        )
-      )
-  }
-
-  profile_read %>%
-    dplyr::select(
-      profile_name,
-      profile_label,
-      value_id = id,
-      value_label = prefLabel.de,
-      profile_type,
-      multiple
-    ) %>%
-    tidyr::nest(
-      data = -c(profile_name, profile_label, profile_type, multiple)
-    ) %>%
-    dplyr::mutate(
-      data = purrr::map(data, function(x) x %>% dplyr::mutate(value_label = factor(value_label, levels = value_label))),
-      multiple = ifelse(is.na(multiple), FALSE, multiple) %>% as.logical()
-    )
-}
-
-narrow_profile_list <- function(x) {
-  purrr::map(x, function(x) {
-    out <-
-      purrr::discard(x, names(x) == "narrower") %>%
-      unlist() %>%
-      tibble::enframe() %>%
-      tidyr::pivot_wider()
-
-    if ("narrower" %in% names(x)) {
-      add_narrow <-
-        x %>%
-        purrr::pluck("narrower") %>%
-        narrow_profile_list()
-
-      out <- dplyr::bind_rows(out, add_narrow)
+  fields <- read_metadata_fields(url)
+  urls <- unique(stats::na.omit(fields$vocabulary_url))
+  vocabularies <- stats::setNames(lapply(urls, read_metadata_vocabulary), urls)
+  fields$data <- lapply(seq_len(nrow(fields)), function(i) {
+    vocabulary <- vocabularies[[fields$vocabulary_url[i]]]
+    if (is.null(vocabulary)) {
+      return(tibble::tibble(value_id = NA_character_, value_label = factor(NA_character_), value_notation = NA_character_))
     }
-    return(out)
-  }) %>%
-    purrr::reduce(dplyr::bind_rows)
-}
-
-prepare_profile_list <- function(url, timeout = NULL) {
-  if (!is.na(url)) {
-    request <- httr2::request(url) %>%
-      httr2::req_url_path_append("index.json")
-    if (!is.null(timeout)) {
-      request <- httr2::req_timeout(request, timeout)
-    }
-
-    request %>%
-      httr2::req_perform() %>%
-      httr2::resp_body_json() %>%
-      purrr::pluck("hasTopConcept") %>%
-      narrow_profile_list()
-  } else {
-    tibble::tibble(id = NA)
-  }
+    values <- metadata_concept_values(vocabulary$label, vocabulary$notations, fields$profile_name[i])
+    tibble::tibble(value_id = vocabulary$id,
+                   value_label = factor(values$value_text, levels = unique(values$value_text)),
+                   value_notation = values$value_notation)
+  })
+  fields
 }

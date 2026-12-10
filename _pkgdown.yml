@@ -21,6 +21,8 @@ navbar:
         href: articles/prepare-codebooks.html
       - text: How eatPrepTBA communicates with IQB APIs
         href: articles/working-with-iqb-apis.html
+      - text: Studio metadata and vocabulary snapshots
+        href: articles/studio-metadata.html
 reference:
 - title: Connecting to the API
   desc: |

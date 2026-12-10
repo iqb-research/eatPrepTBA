@@ -40,10 +40,17 @@ become empty strings; omitted value lists are handled like empty lists. Variable
 has no page field, so \code{variable_page} is \code{NA} for those records. When unit
 definitions are retrieved, \code{\link[=add_coding_scheme]{add_coding_scheme()}} uses the extracted locations
 in preference to legacy page fields.
-For Studio educational standards, numbers in \code{unit_profiles} and
-\code{items_profiles} are resolved by ID from the public IQB vocabularies when
-available. Each needed vocabulary is fetched once per call. Saved texts are
-retained if a number cannot be resolved.
+Vocabulary values are resolved by concept ID against a shared metadata
+snapshot. Published notations and titles use the form \verb{Code Title}, including
+Leitidee and primary/secondary educational standards. Original Studio values
+and annotations remain separate in the profile tables.
+Online updates re-read complete current metadata, even if its change timestamp
+is unchanged. Definitions and other cached resources keep their own update rules.
+\code{metadata_source} distinguishes current API data (\code{current}, including explicit
+empty metadata), retained previous data (\code{cached}), and absent data (\code{missing}).
+A failed metadata lookup can reuse a compatible complete previous snapshot with
+a warning. Without one, raw metadata remain available with unresolved status;
+\code{\link[=add_metadata]{add_metadata()}} requires a complete snapshot before producing an export.
 }
 \section{Functions}{
 \itemize{

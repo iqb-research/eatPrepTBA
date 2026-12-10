@@ -1,7 +1,7 @@
 Package: eatPrepTBA
 Title: Prepare IQB Technology Based Assessment (TBA)
-Version: 0.9.8.9053
-Date: 2026-12-04
+Version: 0.9.8.9055
+Date: 2026-12-10
 Authors@R: 
     c(person("Philipp", "Franikowski", , "philipp.franikowski@iqb.hu-berlin.de", role = c("aut"),
            comment = c(ORCID = "0000-0002-2109-7388")),
@@ -52,6 +52,7 @@ Imports:
     xml2,
     checkmate
 Suggests: 
+    callr,
     knitr,
     readxl,
     rmarkdown,
@@ -62,3 +63,4 @@ Remotes:
 Config/testthat/edition: 3
 URL: https://iqb-research.github.io/eatPrepTBA/
 VignetteBuilder: knitr
+RoxygenNote: 7.3.3

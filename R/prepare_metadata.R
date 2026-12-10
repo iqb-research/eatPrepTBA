@@ -147,50 +147,66 @@ read_entry_values <- function(entry) {
 
   if (is_vocabulary_entries(value)) {
     vocabulary_texts <- read_legacy_vocabulary_texts(legacy_texts, length(value))
-    vocabulary_texts[trimws(vocabulary_texts) %in% ""] <- NA_character_
-
-    return(purrr::map2_dfr(value, vocabulary_texts, function(x, legacy_text) {
+    return(purrr::map_dfr(seq_along(value), function(i) {
+      x <- value[[i]]
+      label <- read_text_value(x[["label"]])
+      if (is.na(metadata_text(label))) label <- read_text_value(x[["text"]])
+      annotation <- read_text_value(x[["annotation"]])
+      display <- vocabulary_texts[[i]]
+      text <- dplyr::coalesce(metadata_text(display), metadata_text(label))
+      annotation_only <- !is.na(metadata_text(annotation)) &&
+        isTRUE(metadata_text(display) == metadata_text(annotation)) &&
+        !isTRUE(metadata_text(label) == metadata_text(annotation))
+      if (annotation_only) text <- metadata_text(label)
       tibble::tibble(
         value_id = read_scalar_character(purrr::pluck(x, "id", .default = NA_character_)),
-        value_text = coalesce_character(
-          legacy_text,
-          read_text_value(purrr::pluck(x, "annotation", .default = NULL)),
-          read_text_value(purrr::pluck(x, "label", .default = NULL))
-        )
+        value_index = as.integer(i),
+        value_text = text,
+        value_saved_label = label,
+        value_raw_annotation = annotation,
+        value_saved_display = display,
+        value_annotation = annotation,
+        annotation_status = if (is.na(metadata_text(annotation))) "none" else "ambiguous",
+        value_notation = NA_character_,
+        value_status = "unresolved",
+        # Keep the whole multilingual selection and entry display. A display
+        # list with the wrong cardinality cannot be assigned to individual IDs.
+        value_source = list(list(
+          origin = "studio", selection = x, entry_display = legacy_texts,
+          display_index = as.integer(i), display = display
+        ))
       )
     }))
   }
 
   value_as_text <- read_text_value(legacy_texts)
 
-  if (is.null(value) || length(value) == 0) {
-    return(tibble::tibble(
-      value_id = NA_character_,
-      value_text = value_as_text
-    ))
-  }
-
-  if (is_simple_metadata_value(value)) {
-    return(tibble::tibble(
-      value_id = NA_character_,
-      value_text = coalesce_character(
+  text <- if (is.null(value) || length(value) == 0) {
+    value_as_text
+  } else if (is_simple_metadata_value(value)) {
+    coalesce_character(
         value_as_text,
         read_text_value(purrr::pluck(value, "asText", .default = NULL)),
         read_scalar_character(purrr::pluck(value, "raw", .default = NA_character_))
-      )
-    ))
-  }
-
-  if (is_language_coded_texts(value)) {
-    return(tibble::tibble(
-      value_id = NA_character_,
-      value_text = coalesce_character(value_as_text, read_text_value(value))
-    ))
+    )
+  } else if (is_language_coded_texts(value)) {
+    coalesce_character(value_as_text, read_text_value(value))
+  } else {
+    coalesce_character(value_as_text, read_scalar_character(value))
   }
 
   tibble::tibble(
     value_id = NA_character_,
-    value_text = coalesce_character(value_as_text, read_scalar_character(value))
+    value_index = 1L,
+    value_text = text,
+    value_saved_label = NA_character_,
+    value_raw_annotation = NA_character_,
+    value_saved_display = value_as_text,
+    value_annotation = NA_character_,
+    annotation_status = "none",
+    value_notation = NA_character_,
+    value_status = "scalar",
+    value_source = list(list(origin = "studio", value = value, entry_display = legacy_texts))
   )
 }
 
@@ -199,22 +215,15 @@ empty_unit_profiles <- function() {
     profile_id = NA_character_,
     profile_is_current = NA,
     profile_order = NA_integer_,
-    profile_name = NA_character_,
-    value_id = NA_character_,
-    value_text = NA_character_
-  )
+    profile_entry_id = NA_character_,
+    profile_name = NA_character_
+  ) %>%
+    dplyr::bind_cols(read_entry_values(list()))
 }
 
 empty_items_profiles <- function() {
-  tibble::tibble(
-    item_no = NA_integer_,
-    profile_id = NA_character_,
-    profile_is_current = NA,
-    profile_order = NA_integer_,
-    profile_name = NA_character_,
-    value_id = NA_character_,
-    value_text = ""
-  )
+  empty_unit_profiles() %>%
+    dplyr::mutate(item_no = NA_integer_, .before = 1L)
 }
 
 read_profile_entries <- function(profile) {
@@ -242,6 +251,7 @@ read_profile_entries <- function(profile) {
     purrr::map(function(x) {
       read_entry_values(x) %>%
         dplyr::mutate(
+          profile_entry_id = read_scalar_character(x[["id"]]),
           profile_name = clean_profile_name(
             purrr::pluck(x, "label", .default = NULL),
             purrr::pluck(x, "id", .default = NA_character_)

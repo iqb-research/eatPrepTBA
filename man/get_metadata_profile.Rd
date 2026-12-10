@@ -2,17 +2,17 @@
 % Please edit documentation in R/get_metadata_profile.R
 \name{get_metadata_profile}
 \alias{get_metadata_profile}
-\title{Get a unit with resources}
+\title{Read a metadata profile and its controlled values}
 \usage{
 get_metadata_profile(url)
 }
 \arguments{
-\item{url}{JSON file for the Skohub metadata profile.}
+\item{url}{URL of the metadata profile.}
 }
 \value{
-A tibble.
+A tibble with field definitions and a nested data column.
 }
 \description{
-This function only returns the unit information and coding scheme for a single unit. To retrieve multiple units, use \code{\link[=get_units]{get_units()}}.
+Read a metadata profile and its controlled values
 }
 \keyword{internal}

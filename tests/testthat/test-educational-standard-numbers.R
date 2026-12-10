@@ -37,13 +37,14 @@ test_that("get_units attaches educational standard numbers to fresh and cached S
         states = list(tibble::tibble(state_id = 1L, state_label = "Open", state_color = "#fff"))
       )
     },
-    prepare_profile_list = function(url, timeout = NULL) {
-      vocabulary_calls <<- c(vocabulary_calls, sub("/$", "", url))
-      if (!vocabulary_available) stop("Vocabulary unavailable")
-      tibble::tibble(
-        id = ids[1:3], notation = c("3.1.1", NA_character_, "5"),
-        prefLabel.de = c("Vokabulartext A", "1.1.1.2 Vokabulartext B", "Vokabulartext C")
-      )
+    read_metadata_json = function(url, ...) {
+      vocabulary_calls <<- c(vocabulary_calls, sub("/index\\.json$", "", url))
+      if (!vocabulary_available) rlang::abort("Vocabulary unavailable", class = "metadata_unavailable")
+      list(hasTopConcept = list(
+        list(id = ids[1], notation = list("3.1.1"), prefLabel = list(de = "Vokabulartext A")),
+        list(id = ids[2], prefLabel = list(de = "1.1.1.2 Vokabulartext B")),
+        list(id = ids[3], notation = list("5"), prefLabel = list(de = "Vokabulartext C"))
+      ))
     },
     .package = "eatPrepTBA"
   )
@@ -58,50 +59,60 @@ test_that("get_units attaches educational standard numbers to fresh and cached S
   items <- units$items_profiles[[1]]
 
   expect_equal(items$value_id, c(ids, ids[1]))
-  expect_equal(items$value_text, c(
-    "3.1.1 Prim\u00e4rer Standard", "1.1.1.2 Sekund\u00e4rer Standard",
-    "5. Schon nummerierter Standard", "Unbekannter Standard", "Ohne Standardnummer"
-  ))
-  expect_equal(units$unit_profiles[[1]]$value_text, "3.1.1 Prim\u00e4rer Standard")
+  # D1/D4: current titles and canonical codes apply to all vocabulary fields.
+  expected <- c("3.1.1 Vokabulartext A", "1.1.1.2 Vokabulartext B",
+                "5 Vokabulartext C", "Unbekannter Standard", "3.1.1 Vokabulartext A")
+  expect_equal(items$value_text, expected)
+  expect_equal(items$value_notation, c("3.1.1", "1.1.1.2", "5", NA_character_, "3.1.1"))
+  expect_equal(units$unit_profiles[[1]]$value_text, "3.1.1 Vokabulartext A")
+  expect_equal(items$value_saved_label, c("Prim\u00e4rer Standard", "Sekund\u00e4rer Standard",
+                                        "5. Schon nummerierter Standard", "Unbekannter Standard", "Ohne Standardnummer"))
   expect_equal(vocabulary_calls, sub("/$", "", vocabulary_url))
 
   units$items_profiles[[1]]$value_text[1:3] <- c("Gespeicherter Standard", " ", "3.4 Ignorierter Standard")
   updated <- get_units(workspace, units = units)
 
-  expect_equal(updated$items_profiles[[1]]$value_text[1:3], c(
-    "3.1.1 Gespeicherter Standard", "1.1.1.2 Vokabulartext B", "5 Vokabulartext C"
-  ))
+  # D3: edits to generated cache text do not supersede current Studio sources.
+  expect_equal(updated$items_profiles[[1]]$value_text, expected)
+  expect_equal(updated$items_profiles[[1]]$value_source, items$value_source)
   expect_equal(vocabulary_calls, rep(sub("/$", "", vocabulary_url), 2))
 
   vocabulary_available <- FALSE
-  unresolved <- suppressWarnings(get_units(workspace))
+  expect_warning(unresolved <- get_units(workspace), class = "metadata_snapshot_unavailable")
 
   expect_equal(unresolved$items_profiles[[1]]$value_text, c(
     "Prim\u00e4rer Standard", "Sekund\u00e4rer Standard", "5. Schon nummerierter Standard",
     "Unbekannter Standard", "Ohne Standardnummer"
   ))
   expect_equal(vocabulary_calls, rep(sub("/$", "", vocabulary_url), 3))
+  expect_true(all(unresolved$items_profiles[[1]]$value_status == "unavailable"))
+
+  # D5: a failed refresh can reuse the complete earlier snapshot, visibly.
+  expect_warning(fallback <- get_units(workspace, units = updated), class = "metadata_snapshot_stale")
+  expect_equal(fallback$items_profiles[[1]]$value_text, expected)
+  expect_true(attr(fallback, "metadata_snapshot")$stale)
+  expect_equal(vocabulary_calls, rep(sub("/$", "", vocabulary_url), 4))
 })
 
-test_that("add_metadata keeps saved numbers when vocabulary labels have none", {
+test_that("add_metadata uses published standard numbers and canonical labels from one snapshot", {
   fields <- c("Bildungsstandard_prim\u00e4r", "Bildungsstandards_sekund\u00e4r", "Thema")
-  ids <- paste0("https://w3id.org/iqb/v12/s1/", c("r6c", "q9d", "c9p"))
-  testthat::local_mocked_bindings(
-    get_metadata_profile = function(url) {
-      tibble::tibble(
-        profile_name = fields, profile_type = "vocabulary", multiple = c(FALSE, TRUE, FALSE),
-        data = list(
-          tibble::tibble(value_id = ids[1], value_label = "Prim\u00e4rer Vokabulartext"),
-          tibble::tibble(value_id = ids[2:3], value_label = c("{1.1.1.2} Sekund\u00e4rer Vokabulartext", "Weiterer Vokabulartext")),
-          tibble::tibble(value_id = ids[1], value_label = "Neues Thema")
-        )
-      )
-    },
-    .package = "eatPrepTBA"
+  vocabulary_url <- "https://w3id.org/iqb/v12/s1"
+  ids <- paste0(vocabulary_url, "/", c("r6c", "q9d", "c9p", "topic"))
+  definitions <- tibble::tibble(
+    profile_entry_id = c("primary", "secondary", "topic"),
+    profile_name = fields, profile_label = fields,
+    profile_type = "vocabulary", multiple = c(FALSE, TRUE, FALSE),
+    vocabulary_url = vocabulary_url
+  )
+  vocabulary <- tibble::tibble(
+    id = ids,
+    label = c("Prim\u00e4rer Vokabulartext", "{1.1.1.2} Sekund\u00e4rer Vokabulartext",
+              "Weiterer Vokabulartext", "Neues Thema"),
+    notations = list("3.1.1", character(), "5", character())
   )
   profile <- tibble::tibble(
     profile_id = "example-profile", profile_name = fields[c(1, 2, 2, 3)],
-    value_id = c(ids, ids[1]),
+    value_id = ids,
     value_text = c("3.1.1 Gespeicherter Prim\u00e4rstandard", "Alter Text",
                    "5 Gespeicherter Sekund\u00e4rstandard", "1.1 Altes Thema")
   )
@@ -114,15 +125,27 @@ test_that("add_metadata keeps saved numbers when vocabulary labels have none", {
   attr(units, "ws_settings") <- tibble::tibble(
     ws_id = 1L, item_md_profile = "example-profile", unit_md_profile = "example-profile"
   )
+  attr(units, "metadata_snapshot") <- new_metadata_snapshot(
+    profiles = list(`example-profile` = definitions),
+    vocabularies = stats::setNames(list(vocabulary), vocabulary_url)
+  )
 
   out <- add_metadata(units)
 
   for (column in c("item_metadata", "unit_metadata")) {
     row <- out[[column]][[1]]
-    expect_equal(row[[fields[1]]], "3.1.1 Gespeicherter Prim\u00e4rstandard")
+    # D1 replaces saved titles; D4 canonicalizes the published brace prefix.
+    expect_equal(row[[fields[1]]], "3.1.1 Prim\u00e4rer Vokabulartext")
     expect_equal(row[[fields[2]]][[1]], c(
-      "{1.1.1.2} Sekund\u00e4rer Vokabulartext", "5 Gespeicherter Sekund\u00e4rstandard"
+      "1.1.1.2 Sekund\u00e4rer Vokabulartext", "5 Weiterer Vokabulartext"
     ))
     expect_equal(row[[fields[3]]], "Neues Thema")
+  }
+  for (scope in c("item", "unit")) {
+    detail <- out[[paste0(scope, "_metadata_details")]][[1]]
+    expect_equal(detail$value_saved_display, profile$value_text)
+    levels <- extract_metadata(out)[[paste0(scope, "_md_profile")]]
+    secondary <- levels$metadata_levels[[which(levels$profile_entry_id == "secondary")]]$value_label
+    expect_false(anyNA(factor(out[[paste0(scope, "_metadata")]][[1]][[fields[2]]][[1]], levels = levels(secondary))))
   }
 })

@@ -23,10 +23,17 @@
 #' has no page field, so `variable_page` is `NA` for those records. When unit
 #' definitions are retrieved, [add_coding_scheme()] uses the extracted locations
 #' in preference to legacy page fields.
-#' For Studio educational standards, numbers in `unit_profiles` and
-#' `items_profiles` are resolved by ID from the public IQB vocabularies when
-#' available. Each needed vocabulary is fetched once per call. Saved texts are
-#' retained if a number cannot be resolved.
+#' Vocabulary values are resolved by concept ID against a shared metadata
+#' snapshot. Published notations and titles use the form `Code Title`, including
+#' Leitidee and primary/secondary educational standards. Original Studio values
+#' and annotations remain separate in the profile tables.
+#' Online updates re-read complete current metadata, even if its change timestamp
+#' is unchanged. Definitions and other cached resources keep their own update rules.
+#' `metadata_source` distinguishes current API data (`current`, including explicit
+#' empty metadata), retained previous data (`cached`), and absent data (`missing`).
+#' A failed metadata lookup can reuse a compatible complete previous snapshot with
+#' a warning. Without one, raw metadata remain available with unresolved status;
+#' [add_metadata()] requires a complete snapshot before producing an export.
 #' @return A tibble.
 #' @export
 #'
@@ -87,12 +94,14 @@ setMethod("get_units",
             cli::cli_h3("Retrieving {.unit-label units}")
 
             resp_metadata <-
-              purrr::map(ws_id,
+              lapply(ws_id,
                          function(ws_id) {
-                           run_safe(run_req(ws_id),
-                                    error_message = "Units could not be retrieved.",
-                                    default = list()) %>%
-                             read_units(ws_id = ws_id)
+                           # A failed workspace request is not an empty workspace.
+                           tryCatch(run_req(ws_id)(), error = function(cnd) {
+                             rlang::abort(paste0("Could not retrieve units for workspace ", ws_id,
+                                                 "; existing units were not changed."),
+                                          class = "studio_units_unavailable", parent = cnd)
+                           }) %>% read_units(ws_id = ws_id)
                          }) %>%
               dplyr::bind_rows()
 
@@ -118,96 +127,157 @@ setMethod("get_units",
               # Filters off empty workspaces
               dplyr::filter(!is.na(unit_id))
 
-            if (!is.null(units_old)) {
-              # Filter for units that are available (automatic update)
-              units_old <-
-                units_old %>%
-                dplyr::semi_join(units_new %>% dplyr::select(ws_id, unit_id),
-                                 by = dplyr::join_by("ws_id", "unit_id"))
+            prepare_profiles <- metadata ||
+              (!is.null(units_old) && tibble::has_name(units_old, "items_list"))
+            units_final <- refresh_unit_resources(
+              dplyr::arrange(units_new, ws_id, unit_id), units_old,
+              unit_definition = unit_definition, base_req = base_req
+            )
 
-              units_change_old <-
-                units_old %>%
-                get_last_change() %>%
-                dplyr::rename(last_change_old = last_change)
-
-              units_change_new <-
-                units_new %>%
-                get_last_change() %>%
-                dplyr::rename(last_change_new = last_change)
-
-              update_units <-
-                units_change_new %>%
-                dplyr::left_join(units_change_old, by = dplyr::join_by("unit_id")) %>%
-                dplyr::filter(
-                  # Units that were not in the workspace or units that have newer schemes
-                  is.na(last_change_old) | (!is.na(last_change_old) & (last_change_new > last_change_old))
-                ) %>%
-                dplyr::select(unit_id)
-
-              n_updates <- nrow(update_units)
-
-              cli::cli_alert_info("Found {cli::no(n_updates)} update{?s} in units.")
-            } else {
-              update_units <-
-                units_new %>%
-                dplyr::distinct(unit_id)
+            # Keep unrelated caller attributes; metadata-derived attributes belong
+            # to the new source/snapshot and must not survive as stale definitions.
+            for (name in setdiff(names(attributes(units_old)),
+                                 c("names", "row.names", "class", "ws_settings",
+                                   "metadata_snapshot", "unit_md_profile", "item_md_profile"))) {
+              attr(units_final, name) <- attr(units_old, name)
             }
-
-            units_to_update <-
-              units_new %>%
-              dplyr::semi_join(update_units, by = dplyr::join_by("unit_id"))
-
-            if (!is.null(units_old)) {
-              units_no_update <-
-                units_old %>%
-                dplyr::anti_join(update_units, by = dplyr::join_by("unit_id"))
-            }
-
-            if (metadata | (!is.null(units_old) && tibble::has_name(units_no_update, "items_list"))) {
-              units_to_update <- read_metadata(units = units_to_update)
-
-              if (!is.null(units_old) && tibble::has_name(units_no_update, "unit_metadata")) {
-                cli::cli_alert_info("Reading metadata of supplied units.")
-
-                units_no_update <-
-                  read_metadata(units = units_no_update) %>%
-                  dplyr::select(-dplyr::any_of(c("unit_metadata")))
-              }
-            }
-
-            if (unit_definition | (!is.null(units_old) && tibble::has_name(units_no_update, "unit_definition"))) {
-              units_to_update <- read_definition(units = units_to_update, base_req = base_req)
-
-              if (!is.null(units_old) && !tibble::has_name(units_no_update, "unit_definition")) {
-                cli::cli_alert_info("Adding unit definitions of supplied units.")
-
-                units_no_update <- read_definition(units = units_no_update, base_req = base_req)
-              }
-            }
-
-            units_final <-
-              units_to_update %>%
-              dplyr::arrange(unit_id)
-
-            if (!is.null(units_old)) {
-              units_final <-
-                units_no_update %>%
-                dplyr::bind_rows(units_to_update) %>%
-                dplyr::arrange(unit_id)
-            }
-
-            units_final <- add_educational_standard_numbers(units_final)
+            units_final <- refresh_unit_metadata(units_final, units_new, units_old,
+                                                  prepare = prepare_profiles)
             attr(units_final, "ws_settings") <- ws_settings
+            if (prepare_profiles) {
+              snapshot <- load_metadata_snapshot(
+                units_final, settings = ws_settings,
+                previous = attr(units_old, "metadata_snapshot"), strict = FALSE
+              )
+              units_final <- resolve_metadata_profiles(units_final, snapshot)
+              attr(units_final, "metadata_snapshot") <- snapshot
+            }
+            units_final <- dplyr::select(units_final, -dplyr::any_of("unit_metadata_present"))
             class(units_final) <- c("tba_units", class(units_final))
 
             return(units_final)
           })
 
+# Definitions depend on the definition revision; coding results additionally
+# depend on the scheme. A metadata-only edit invalidates neither resource.
+refresh_unit_resources <- function(units, previous, unit_definition, base_req) {
+  rows <- if (is.null(previous)) rep(NA_integer_, nrow(units)) else {
+    dplyr::left_join(
+      units[c("ws_id", "unit_id")],
+      dplyr::mutate(previous[c("ws_id", "unit_id")], .cache_row = seq_len(nrow(previous))),
+      by = c("ws_id", "unit_id"), relationship = "many-to-one"
+    )$.cache_row
+  }
+  unchanged <- function(column) {
+    if (is.null(previous) || !column %in% names(previous) || !column %in% names(units)) {
+      return(rep(FALSE, nrow(units)))
+    }
+    old <- previous[[column]][rows]
+    !is.na(rows) & !is.na(old) & !is.na(units[[column]]) & old == units[[column]]
+  }
+  same_definition <- unchanged("last_change_definition")
+  same_coding <- same_definition & unchanged("last_change_scheme")
+  for (column in intersect(c("coding_scheme", "unit_variables"), intersect(names(units), names(previous)))) {
+    same_coding <- same_coding & vapply(seq_len(nrow(units)), function(i) {
+      !is.na(rows[i]) && identical(units[[column]][[i]], previous[[column]][[rows[i]]])
+    }, logical(1))
+  }
+  copy_cached <- function(column, keep) {
+    values <- previous[[column]][rep(NA_integer_, nrow(units))]
+    values[keep] <- previous[[column]][rows[keep]]
+    values
+  }
+  definition_columns <- c("unit_definition", "variable_pages")
+  for (column in intersect(definition_columns, names(previous))) {
+    units[[column]] <- copy_cached(column, same_definition)
+  }
+  wanted <- unit_definition || "unit_definition" %in% names(previous)
+  if (wanted && nrow(units)) {
+    present <- if ("unit_definition" %in% names(units)) {
+      !is.na(units$unit_definition) & nzchar(units$unit_definition)
+    } else rep(FALSE, nrow(units))
+    need <- which(!present)
+    if (length(need)) {
+      # Newly requested page locations also affect coding output, even when
+      # Studio's definition revision itself has not changed.
+      same_coding[need] <- FALSE
+      source <- dplyr::select(units[need, ], -dplyr::any_of(definition_columns))
+      prepared <- read_definition(source, base_req = base_req)
+      for (column in union(intersect(definition_columns, names(prepared)), setdiff(names(prepared), names(source)))) {
+        if (!column %in% names(units)) units[[column]] <- prepared[[column]][rep(NA_integer_, nrow(units))]
+        units[[column]][need] <- prepared[[column]]
+      }
+    }
+  }
+  # Downstream consumers treat the presence of unit_codes as a complete cache.
+  # Never publish a partial column: invalidate it if any dependency changed.
+  if ("unit_codes" %in% names(previous) && all(same_coding)) {
+    units$unit_codes <- copy_cached("unit_codes", same_coding)
+  }
+  units
+}
+
+# Replace related metadata tables together. Missing API data is not an explicit
+# empty value, and must not erase a previously complete local metadata object.
+refresh_unit_metadata <- function(units, current, previous = NULL, prepare = TRUE) {
+  columns <- c("unit_profiles", "items_profiles", "items_list")
+  current_rows <- dplyr::left_join(
+    units[c("ws_id", "unit_id")],
+    dplyr::mutate(current[c("ws_id", "unit_id")], .metadata_row = seq_len(nrow(current))),
+    by = c("ws_id", "unit_id"), relationship = "many-to-one"
+  )$.metadata_row
+  previous_rows <- if (is.null(previous)) rep(NA_integer_, nrow(units)) else {
+    dplyr::left_join(
+      units[c("ws_id", "unit_id")],
+      dplyr::mutate(previous[c("ws_id", "unit_id")], .metadata_row = seq_len(nrow(previous))),
+      by = c("ws_id", "unit_id"), relationship = "many-to-one"
+    )$.metadata_row
+  }
+  source <- rep("missing", nrow(units))
+  prepared <- lapply(seq_len(nrow(units)), function(i) {
+    row <- current_rows[i]
+    present <- !is.na(row) && isTRUE(current$unit_metadata_present[row])
+    if (present) {
+      source[i] <<- "current"
+      raw <- current$unit_metadata[[row]]
+      return(if (prepare) prepare_metadata(raw) else raw)
+    }
+    old_row <- previous_rows[i]
+    cached <- if (!is.na(old_row)) previous[old_row, ] else NULL
+    available <- !is.null(cached) && !identical(cached$metadata_source, "missing")
+    if (prepare && available && all(columns %in% names(cached)) &&
+        all(vapply(columns, function(column) is.data.frame(cached[[column]][[1L]]), logical(1)))) {
+      source[i] <<- "cached"
+      return(tibble::as_tibble(lapply(cached[columns], function(x) list(x[[1L]]))))
+    }
+    if (available && "unit_metadata" %in% names(cached) &&
+        (length(cached$unit_metadata[[1L]]) > 0L ||
+         any(cached$metadata_source %in% c("current", "cached")))) {
+      source[i] <<- "cached"
+      raw <- cached$unit_metadata[[1L]]
+      return(if (prepare) prepare_metadata(raw) else raw)
+    }
+    if (prepare) prepare_metadata(NULL) else NULL
+  })
+  units$metadata_source <- source
+  if (!prepare) {
+    units$unit_metadata <- prepared
+    return(units)
+  }
+  for (column in columns) {
+    units[[column]] <- lapply(prepared, function(x) x[[column]][[1L]])
+  }
+  dplyr::select(units, -dplyr::any_of("unit_metadata"))
+}
+
 read_units <- function(ws, ws_id) {
   if (length(ws) == 0) {
-    return(tibble::tibble(ws_id = ws_id))
-
     cli::cli_alert_info("No units to be retrieved from {.ws-id {ws_id}}")
+    return(tibble::tibble(
+      ws_id = ws_id, unit_id = NA_integer_, unit_key = NA_character_,
+      unit_label = NA_character_, group_name = NA_character_, state_id = NA_integer_,
+      unit_metadata = list(NULL), unit_metadata_present = FALSE
+    ))
   }
 
   ws %>%
@@ -233,6 +303,7 @@ read_units <- function(ws, ws_id) {
       description = "description",
       unit_variables = "variables",
       unit_metadata = "metadata",
+      unit_metadata_present = "metadata_present",
       coding_scheme = "scheme",
       player = "player",
       editor = "editor",
@@ -320,6 +391,7 @@ read_unit <- function(unit) {
   unit_prepared %>%
     dplyr::mutate(
       metadata = list(metadata),
+      metadata_present = "metadata" %in% names(unit),
       variables = list(variables)
     )
 }
@@ -620,21 +692,6 @@ read_definition <- function(units, base_req) {
   } else {
     units
   }
-}
-
-get_last_change <- function(units) {
-  units %>%
-    dplyr::select(unit_id,
-                  last_change_definition,
-                  last_change_metadata,
-                  last_change_scheme) %>%
-    dplyr::rowwise() %>%
-    dplyr::mutate(
-      dplyr::across(dplyr::starts_with("last_change"), lubridate::as_datetime),
-      last_change = max(dplyr::c_across(dplyr::starts_with("last_change")))
-    ) %>%
-    dplyr::ungroup() %>%
-    dplyr::select(unit_id, last_change)
 }
 
 # setMethod("get_units",
