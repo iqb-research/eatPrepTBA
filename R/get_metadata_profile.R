@@ -31,6 +31,30 @@ metadata_invalid <- function(message, resource = NULL, parent = NULL) {
   rlang::abort(message, class = "metadata_invalid", resource = resource, parent = parent)
 }
 
+# Published resource scalars have stricter types than legacy Studio raw values.
+# JSON null can mean an omitted optional value; arrays and objects cannot.
+metadata_resource_scalar <- function(value, type, field, resource = NULL, default = NA_character_) {
+  if (is.null(value)) return(default)
+  if (typeof(value) != type || length(value) != 1L || is.na(value)) {
+    metadata_invalid(paste0("Metadata resource '", field, "' must be one ", type, " value."), resource)
+  }
+  value
+}
+
+metadata_profile_label <- function(label, resource = NULL) {
+  if (is.null(label) || is.character(label)) {
+    return(metadata_resource_scalar(label, "character", "field.label", resource))
+  }
+  if (!is.list(label)) metadata_invalid("Metadata field labels must be text or translated text objects.", resource)
+  translations <- if ("value" %in% names(label)) list(label) else label
+  for (translation in translations) {
+    if (!is.list(translation)) metadata_invalid("Invalid metadata field label translation.", resource)
+    metadata_resource_scalar(translation[["value"]], "character", "field.label.value", resource)
+    metadata_resource_scalar(translation[["lang"]], "character", "field.label.lang", resource)
+  }
+  read_text_value(label)
+}
+
 parse_metadata_fields <- function(profile, resource = NULL) {
   if (!is.list(profile) || is.null(names(profile)) ||
       !any(c("groups", "entries") %in% names(profile))) {
@@ -57,20 +81,21 @@ parse_metadata_fields <- function(profile, resource = NULL) {
   if (!length(entries)) return(empty_metadata_fields())
   fields <- lapply(entries, function(entry) {
     if (!is.list(entry)) metadata_invalid("Invalid metadata profile entry.", resource)
-    id <- read_scalar_character(entry$id)
-    type <- tolower(read_scalar_character(entry$type))
+    id <- metadata_resource_scalar(entry[["id"]], "character", "field.id", resource)
+    type <- tolower(metadata_resource_scalar(entry[["type"]], "character", "field.type", resource))
     if (is.na(id) || !nzchar(trimws(id)) || is.na(type) || !nzchar(type)) {
       metadata_invalid("Every metadata field needs a stable id and type.", resource)
     }
-    label <- read_text_value(entry$label)
+    label <- metadata_profile_label(entry[["label"]], resource)
     if (is.na(label) || !nzchar(trimws(label))) label <- id
-    parameters <- entry$parameters
-    if (!is.null(parameters) && !is.list(parameters)) {
+    parameters <- entry[["parameters"]]
+    if (!is.null(parameters) && (!is.list(parameters) || (length(parameters) && is.null(names(parameters))))) {
       metadata_invalid("Metadata field parameters must be an object.", resource)
     }
-    multiple <- read_scalar_logical(parameters$allowMultipleValues)
-    if (is.na(multiple)) multiple <- FALSE
-    url <- canonical_vocabulary_url(read_scalar_character(parameters$url))
+    multiple <- metadata_resource_scalar(parameters[["allowMultipleValues"]], "logical",
+                                          "allowMultipleValues", resource, default = FALSE)
+    url <- canonical_vocabulary_url(metadata_resource_scalar(parameters[["url"]], "character",
+                                                               "parameters.url", resource))
     if (type == "vocabulary" && is.na(url)) {
       metadata_invalid(paste0("Vocabulary field '", id, "' has no vocabulary URL."), resource)
     }
@@ -133,7 +158,7 @@ parse_metadata_vocabulary <- function(document, resource = NULL) {
     }
     for (concept in concepts) {
       if (!is.list(concept)) metadata_invalid("Invalid vocabulary concept.", resource)
-      id <- read_scalar_character(concept$id)
+      id <- metadata_resource_scalar(concept[["id"]], "character", "concept.id", resource)
       if (is.na(id) || !nzchar(trimws(id))) {
         metadata_invalid("Every vocabulary concept needs an id.", resource)
       }

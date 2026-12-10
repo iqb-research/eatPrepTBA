@@ -161,8 +161,15 @@ resolve_metadata_profiles <- function(units, snapshot) {
   columns <- intersect(c("unit_profiles", "items_profiles"), names(units))
   vocabularies <- rlang::`%||%`(snapshot$vocabularies, list())
   definitions <- rlang::`%||%`(snapshot$profiles, list())
+  resource_urls <- unique(c(names(vocabularies), unlist(lapply(definitions, function(fields) {
+    if (is.data.frame(fields)) fields$vocabulary_url else NULL
+  }), use.names = FALSE)))
+  # Normalize distinct resources once; query values and fragments are not paths.
+  canonical_urls <- stats::setNames(canonical_vocabulary_url(resource_urls), resource_urls)
+  loaded_urls <- unname(canonical_urls[names(vocabularies)])
   vocabulary <- dplyr::bind_rows(vocabularies, .id = ".vocabulary_url")
   concept_index <- if (nrow(vocabulary)) {
+    vocabulary$.vocabulary_url <- unname(canonical_urls[vocabulary$.vocabulary_url])
     split(seq_len(nrow(vocabulary)), vocabulary$id)
   } else list()
   # Repeated selections share formatting work only within this fixed snapshot.
@@ -204,7 +211,7 @@ resolve_metadata_profiles <- function(units, snapshot) {
         field_at <- matched[found]
         profile$profile_entry_id[at] <- fields$profile_entry_id[field_at]
         profile$profile_name[at] <- fields$profile_name[field_at]
-        field_url[at] <- fields$vocabulary_url[field_at]
+        field_url[at] <- unname(canonical_urls[fields$vocabulary_url[field_at]])
       }
       selected <- which(!is.na(profile$value_id) & nzchar(profile$value_id))
       if (!length(selected)) return(profile)
@@ -220,12 +227,11 @@ resolve_metadata_profiles <- function(units, snapshot) {
         candidates <- concept_index[[profile$value_id[[i]]]]
         url <- field_url[[i]]
         if (!is.na(url)) {
-          url <- sub("/+$", "", url)
-          candidates <- candidates[sub("/+$", "", vocabulary$.vocabulary_url[candidates]) == url]
+          candidates <- candidates[vocabulary$.vocabulary_url[candidates] == url]
         }
-        available <- if (!is.na(url)) url %in% sub("/+$", "", names(vocabularies)) else {
+        available <- if (!is.na(url)) url %in% loaded_urls else {
           inferred <- metadata_vocabulary_url(profile$value_id[[i]])
-          !is.na(inferred) && inferred %in% sub("/+$", "", names(vocabularies))
+          !is.na(inferred) && inferred %in% loaded_urls
         }
         if (!length(candidates)) {
           if (available) profile$value_status[[i]] <- "concept_missing"
@@ -255,13 +261,13 @@ resolve_metadata_profiles <- function(units, snapshot) {
         # A published blank label has no current title. Keep a saved title,
         # but never restore a previous generated code from value_text.
         if (is.na(metadata_text(vocabulary$label[[candidate]]))) {
-          saved_title <- metadata_text(profile$value_saved_label[[i]])
-          if (is.na(concept$value_notation) && is.na(saved_title)) {
-            # This source-derived fallback already excludes annotation-only
-            # displays; a missing published title must not reintroduce a note.
-            saved_title <- saved_values[[i]]
-          }
-          concept$value_text <- format_metadata_value(saved_title, concept$value_notation)
+          # The display fallback is source-derived and excludes annotation-only
+          # text. Strip one confirmed current alias, even if another was chosen.
+          saved_title <- dplyr::coalesce(metadata_text(profile$value_saved_label[[i]]), saved_values[[i]])
+          saved_code <- metadata_matching_notation(saved_title, vocabulary$notations[[candidate]])
+          concept$value_text <- metadata_compose_value(
+            metadata_remove_notation(saved_title, saved_code), concept$value_notation
+          )
         }
         profile$value_text[[i]] <- concept$value_text
         profile$value_notation[[i]] <- concept$value_notation

@@ -3,6 +3,93 @@ review_resource_document <- function(labels = list(de = "Formen")) {
                                 prefLabel = labels, notation = "1")))
 }
 
+test_that("resource scalar fields reject arrays and wrong types without coercion", {
+  entry <- list(id = "topic", type = "vocabulary", parameters = list(url = "https://example.test/vocabulary"))
+  invalid_text <- list(list(NULL), list(), list("topic"), c("first", "second"), 1, TRUE, list(value = "topic"))
+  for (value in invalid_text) {
+    for (field in c("id", "type", "url")) {
+      invalid <- entry
+      if (field == "url") invalid$parameters[[field]] <- value else invalid[[field]] <- value
+      expect_error(parse_metadata_fields(list(entries = list(invalid))), class = "metadata_invalid")
+    }
+    document <- review_resource_document()
+    document$hasTopConcept[[1L]]$id <- value
+    expect_error(parse_metadata_vocabulary(document), class = "metadata_invalid")
+  }
+  for (value in list(list(NULL), list(), list(TRUE), c(TRUE, FALSE), 1, "true")) {
+    invalid <- entry
+    invalid$parameters$allowMultipleValues <- value
+    expect_error(parse_metadata_fields(list(entries = list(invalid))), class = "metadata_invalid")
+  }
+  for (value in list(NULL, FALSE, TRUE)) {
+    valid <- entry
+    valid$parameters$allowMultipleValues <- value
+    expect_identical(parse_metadata_fields(list(entries = list(valid)))$multiple, isTRUE(value))
+  }
+  expect_identical(parse_metadata_fields(list(entries = list(list(id = "note", type = "text"))))$multiple, FALSE)
+})
+
+test_that("profile label translations validate resource scalars before reading them", {
+  entry <- list(id = "topic", type = "text")
+  for (label in list(list(NULL), list(list(value = list(NULL))),
+                     list(list(lang = list(NULL), value = "Thema")), TRUE)) {
+    entry$label <- label
+    expect_error(parse_metadata_fields(list(entries = list(entry))), class = "metadata_invalid")
+  }
+  for (label in list("Thema", list(value = "Thema"), list(list(lang = "de", value = "Thema")))) {
+    entry$label <- label
+    expect_identical(parse_metadata_fields(list(entries = list(entry)))$profile_label, "Thema")
+  }
+  entry$label <- list(list(lang = "de", value = NULL))
+  expect_identical(parse_metadata_fields(list(entries = list(entry)))$profile_label, "topic")
+  vocabulary <- review_resource_document()
+  vocabulary$hasTopConcept[[1L]]$notation <- list(1, "2")
+  expect_identical(parse_metadata_vocabulary(vocabulary)$notations[[1L]], c("1", "2"))
+})
+
+test_that("invalid remote scalar fields preserve a complete compatible snapshot", {
+  profile_url <- "https://example.test/profile.json"
+  vocabulary_url <- "https://example.test/vocabulary"
+  valid_profile <- list(entries = list(list(id = "topic", type = "vocabulary",
+                                          parameters = list(url = vocabulary_url))))
+  valid_vocabulary <- review_resource_document()
+  profile <- valid_profile
+  vocabulary <- valid_vocabulary
+  units <- tibble::tibble(ws_id = 1L, unit_id = 1L, unit_profiles = list(tibble::tibble(
+    profile_id = profile_url, profile_entry_id = "topic", profile_name = "topic",
+    value_id = valid_vocabulary$hasTopConcept[[1L]]$id
+  )))
+  attr(units, "ws_settings") <- tibble::tibble(ws_id = 1L, unit_md_profile = profile_url)
+  httr2::local_mocked_responses(function(req) {
+    httr2::response_json(body = if (httr2::req_get_url(req) == profile_url) profile else vocabulary)
+  })
+  previous <- load_metadata_snapshot(units, strict = TRUE)
+  expect_true(metadata_snapshot_compatible(previous, units, require_fields = TRUE))
+  before <- serialize(previous, NULL)
+  expected <- previous
+  expected$stale <- TRUE
+  for (field in c("concept.id", "id", "type", "url", "allowMultipleValues", "label.value")) {
+    profile <- valid_profile
+    vocabulary <- valid_vocabulary
+    if (field == "concept.id") {
+      vocabulary$hasTopConcept[[1L]]$id <- list(NULL)
+    } else if (field == "label.value") {
+      profile$entries[[1L]]$label <- list(list(lang = "de", value = list(NULL)))
+    } else if (field %in% c("url", "allowMultipleValues")) {
+      profile$entries[[1L]]$parameters[[field]] <- list(NULL)
+    } else {
+      profile$entries[[1L]][[field]] <- list(NULL)
+    }
+    expect_warning(fallback <- load_metadata_snapshot(units, previous = previous, strict = TRUE),
+                   class = "metadata_snapshot_stale")
+    expect_identical(fallback, expected)
+    expect_error(load_metadata_snapshot(units, strict = TRUE), class = "metadata_snapshot_invalid")
+  }
+  expect_identical(serialize(previous, NULL), before)
+  expect_warning(missing <- load_metadata_snapshot(units), class = "metadata_snapshot_invalid")
+  expect_null(missing)
+})
+
 test_that("invalid preferred labels produce typed metadata errors", {
   invalid <- list(list(NULL), list("Erstes", "Zweites"), c("Erstes", "Zweites"),
                   1, TRUE, list(value = "Formen"), list(list("Formen")))
