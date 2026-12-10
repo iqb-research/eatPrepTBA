@@ -22,6 +22,9 @@ Original values, annotations and resolution statuses remain available in the
 \code{unit_metadata_details} and \code{item_metadata_details} list-columns.
 Fields remain list-columns if any selected workspace profile permits multiple
 values. Field names that would collide are qualified with stable field IDs.
+Single-valued fields ignore empty entries and export identical selections once,
+retaining all original records in the details. Conflicting values cause an error
+identifying the workspace, unit, item (if applicable), and field.
 A complete compatible snapshot is reused without another request. If one must
 be loaded, all required resources must succeed, or a complete previous snapshot
 is used with a warning. Without either, the operation fails without a partial result.

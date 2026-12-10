@@ -10,6 +10,9 @@
 #' `unit_metadata_details` and `item_metadata_details` list-columns.
 #' Fields remain list-columns if any selected workspace profile permits multiple
 #' values. Field names that would collide are qualified with stable field IDs.
+#' Single-valued fields ignore empty entries and export identical selections once,
+#' retaining all original records in the details. Conflicting values cause an error
+#' identifying the workspace, unit, item (if applicable), and field.
 #' A complete compatible snapshot is reused without another request. If one must
 #' be loaded, all required resources must succeed, or a complete previous snapshot
 #' is used with a warning. Without either, the operation fails without a partial result.
@@ -209,13 +212,40 @@ export_metadata_scope <- function(units, settings, snapshot, md_profile, profile
   multi <- vapply(output_names, function(name) any(definitions$multiple[definitions$profile_output_name == name]), logical(1))
   selected <- rows[!is.na(rows$.field_row), , drop = FALSE]
   if (nrow(selected)) {
+    # Cardinality concerns selections, not repeated source records. Simplify only
+    # single-valued fields; the complete source rows remain in the details below.
+    single <- !definitions$multiple[selected$.field_row]
+    populated <- !is.na(metadata_text(selected$value_id)) | !is.na(metadata_text(selected$value_text))
+    repeated <- duplicated(selected[c(keys, ".field_row", "value_id", "value_text")])
+    selected <- selected[!single | (populated & !repeated), , drop = FALSE]
+  }
+  if (nrow(selected)) {
     counts <- selected %>%
       dplyr::count(dplyr::across(dplyr::all_of(c(keys, ".field_row"))), name = ".selection_count")
     invalid <- counts$.selection_count > 1L & !definitions$multiple[counts$.field_row]
     if (any(invalid)) {
-      field <- definitions$profile_output_name[counts$.field_row[which(invalid)[1L]]]
-      cli::cli_abort("Field {.val {field}} allows one value but contains multiple selections.",
-                     class = "metadata_cardinality_error")
+      conflict <- counts[which(invalid)[1L], , drop = FALSE]
+      field <- definitions[conflict$.field_row, , drop = FALSE]
+      unit_row <- conflict$.unit_row[[1L]]
+      ws_id <- units$ws_id[[unit_row]]
+      unit_id <- units$unit_id[[unit_row]]
+      unit_key <- if ("unit_key" %in% names(units)) as.character(units$unit_key[[unit_row]]) else NA_character_
+      item_no <- if (is_item) conflict$item_no[[1L]] else NA_integer_
+      item_id <- NA_character_
+      if (is_item && "item_id" %in% names(base)) {
+        item <- which(base$.unit_row == unit_row & base$item_no %in% item_no)
+        item_id <- as.character(base$item_id[[item[[1L]]]])
+      }
+      message <- c(
+        "Field {.val {field$profile_label}} (ID {.val {field$profile_entry_id}}) allows one value but contains {conflict$.selection_count} distinct selections.",
+        "i" = "Workspace {.val {ws_id}}, unit {.val {unit_key}} (ID {.val {unit_id}}, row {unit_row})."
+      )
+      if (is_item) message <- c(message, "i" = "Item {.val {item_id}} (position {.val {item_no}}).")
+      cli::cli_abort(c(message, "i" = "Metadata profile: {.url {field$profile_url}}."),
+                     class = "metadata_cardinality_error", ws_id = ws_id, unit_id = unit_id,
+                     unit_key = unit_key, unit_row = unit_row, item_no = item_no, item_id = item_id,
+                     profile_entry_id = field$profile_entry_id[[1L]], profile_url = field$profile_url[[1L]],
+                     selection_count = conflict$.selection_count[[1L]])
     }
     values <- selected %>%
       dplyr::select(dplyr::all_of(c(keys, "profile_output_name", "value_text"))) %>%
@@ -239,7 +269,7 @@ export_metadata_scope <- function(units, settings, snapshot, md_profile, profile
       labels <- metadata_concept_values(vocabulary$label, vocabulary$notations,
                                          fields = definitions$profile_name[i])$value_text
     }
-    observed <- rows$value_text[which(rows$.field_row == i)]
+    observed <- selected[["value_text"]][which(selected$.field_row == i)]
     labels <- unique(c(as.character(labels), as.character(observed)))
     labels <- labels[!is.na(labels)]
     tibble::tibble(value_label = factor(labels, levels = labels))

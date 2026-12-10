@@ -85,7 +85,7 @@ test_that("annotations remain separate from controlled exported labels and level
 
 test_that("unexpected multiple selections fail without multiplying rows or changing input", {
   units <- export_fixture(entries = list(export_entry(
-    "topic", "Thema", rep("https://w3id.org/iqb/v51/im/known", 2L), c("A", "B")
+    "topic", "Thema", paste0("https://w3id.org/iqb/v51/im/", c("known", "different")), c("A", "B")
   )))
   saved <- units
   expect_error(add_metadata(units), class = "metadata_cardinality_error")
