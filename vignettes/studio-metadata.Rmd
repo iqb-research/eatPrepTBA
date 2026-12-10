@@ -56,7 +56,7 @@ name. A legacy field without an ID can only be matched by an unambiguous name.
 
 ## Current values and original values
 
-Version 0.9.8.9055 intentionally changes the saved-display priority introduced in
+Version 0.9.8.9054 intentionally changes the saved-display priority introduced in
 PR #115. If Studio saved `3 Alter Titel`, but the selected concept now publishes
 code `4` and title `Neuer Titel`, the current display is `4 Neuer Titel`.
 The saved text remains in the source columns.
