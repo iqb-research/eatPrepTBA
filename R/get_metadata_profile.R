@@ -146,6 +146,24 @@ metadata_vocabulary_label <- function(concept, resource = NULL) {
   if (length(labels)) labels[[1L]] else NA_character_
 }
 
+metadata_vocabulary_notations <- function(value, resource = NULL) {
+  if (is.null(value)) return(character())
+  # Publications may use numeric legacy codes, but objects, booleans and
+  # nested arrays are not codes and must never become controlled displays.
+  valid_values <- function(x) {
+    is.null(names(x)) && typeof(x) %in% c("character", "integer", "double") &&
+      !anyNA(x) && (is.character(x) || all(is.finite(x)))
+  }
+  valid <- if (is.list(value)) {
+    is.null(names(value)) && all(vapply(value, function(x) length(x) == 1L && valid_values(x), logical(1)))
+  } else valid_values(value)
+  if (!valid) {
+    metadata_invalid("Vocabulary notation must be text, a finite number, or a flat array of these values.", resource)
+  }
+  values <- trimws(as.character(unlist(value, use.names = FALSE)), whitespace = "[\\h\\v]")
+  unique(values[nzchar(values)])
+}
+
 parse_metadata_vocabulary <- function(document, resource = NULL) {
   if (!is.list(document) || !"hasTopConcept" %in% names(document) ||
       !is.list(document$hasTopConcept) || !is.null(names(document$hasTopConcept))) {
@@ -163,9 +181,7 @@ parse_metadata_vocabulary <- function(document, resource = NULL) {
         metadata_invalid("Every vocabulary concept needs an id.", resource)
       }
       label <- metadata_vocabulary_label(concept, resource)
-      notations <- as.character(unlist(concept$notation, use.names = FALSE))
-      notations <- trimws(notations, whitespace = "[\\h\\v]")
-      notations <- unique(notations[!is.na(notations) & nzchar(notations)])
+      notations <- metadata_vocabulary_notations(concept[["notation"]], resource)
       rows[[length(rows) + 1L]] <<- tibble::tibble(id = id, label = label, notations = list(notations))
       if (!is.null(concept$narrower)) visit(concept$narrower)
     }

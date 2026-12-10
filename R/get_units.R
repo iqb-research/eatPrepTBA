@@ -42,6 +42,8 @@
 #' These already prepared data remain prepared even with `metadata = FALSE`.
 #' Older exports without original records or detail tables cannot serve as a
 #' fallback and cause an explicit error in this case.
+#' Workspace settings must be retrieved successfully before refreshing units;
+#' a failed settings request aborts without replacing existing units.
 #' A failed metadata lookup can reuse a compatible complete previous snapshot with
 #' a warning. Without one, raw metadata remain available with unresolved status;
 #' [add_metadata()] requires a complete snapshot before producing an export.
@@ -130,7 +132,7 @@ setMethod("get_units",
               dplyr::rowwise() %>%
               dplyr::mutate(
               #   # Fresh units might not have a state
-                state_id = ifelse("state_id" %in% names(.), state_id, NA_character_)
+                state_id = ifelse("state_id" %in% names(.), state_id, NA)
               ) %>%
               dplyr::ungroup() %>%
               dplyr::left_join(ws_states, by = dplyr::join_by("ws_id", "state_id")) %>%
@@ -362,7 +364,8 @@ read_units <- function(ws, ws_id) {
     cli::cli_alert_info("No units to be retrieved from {.ws-id {ws_id}}")
     return(tibble::tibble(
       ws_id = ws_id, unit_id = NA_integer_, unit_key = NA_character_,
-      unit_label = NA_character_, group_name = NA_character_, state_id = NA_integer_,
+      # An absent status must not impose a type on real numeric or textual IDs.
+      unit_label = NA_character_, group_name = NA_character_, state_id = NA,
       unit_metadata = list(NULL), unit_metadata_present = FALSE
     ))
   }

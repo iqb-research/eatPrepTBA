@@ -125,6 +125,76 @@ test_that("unambiguous Itemformat fields share an export column across different
   }
 })
 
+test_that("a local Itemformat collision does not rename unambiguous fields in other profiles", {
+  profile_urls <- paste0("https://example.test/format-profile-", 1:3)
+  vocabulary_urls <- paste0("https://example.test/formats-", 1:3)
+  field_ids <- list(c("format_a", "format_aux"), "format_b", "format_a")
+  titles <- list(c("Multiple Choice", "Single Choice"), c("Freie Antwort", "Lange Antwort"),
+                 c("Zahl", "Datum"))
+  codes <- list(c("MC", "SC"), c("OA", "LA"), c("NU", "DA"))
+  vocabularies <- lapply(1:3, function(i) tibble::tibble(
+    id = paste0(vocabulary_urls[i], "/", 1:2), label = titles[[i]], notations = as.list(codes[[i]])
+  ))
+  fields <- lapply(1:3, function(i) tibble::tibble(
+    profile_entry_id = field_ids[[i]], profile_name = "Itemformat", profile_label = "Itemformat",
+    profile_type = "vocabulary", multiple = FALSE, vocabulary_url = vocabulary_urls[i]
+  ))
+  parts <- lapply(1:3, function(i) {
+    entries <- lapply(seq_along(field_ids[[i]]), function(j) {
+      export_entry(field_ids[[i]][j], "Itemformat", vocabularies[[i]]$id[j], titles[[i]][j])
+    })
+    part <- export_fixture(fields[[i]], entries, vocabularies[[i]])
+    part$ws_id <- i
+    for (column in c("unit_profiles", "items_profiles")) part[[column]][[1L]]$profile_id <- profile_urls[i]
+    part
+  })
+  units <- dplyr::bind_rows(parts)
+  settings <- tibble::tibble(ws_id = 1:3, item_md_profile = profile_urls, unit_md_profile = profile_urls)
+  attr(units, "ws_settings") <- settings
+  attr(units, "metadata_snapshot") <- new_metadata_snapshot(
+    profiles = stats::setNames(fields, profile_urls),
+    vocabularies = stats::setNames(vocabularies, vocabulary_urls)
+  )
+  units <- metadata_project_profiles(units, FALSE)
+  testthat::local_mocked_bindings(
+    load_metadata_snapshot = function(...) stop("No network access in the synthetic export test"),
+    .package = "eatPrepTBA"
+  )
+  without_collision <- add_metadata(units[2:3, ])
+  expected_columns <- c("Itemformat__format_a", "Itemformat__format_aux", "Itemformat", "Itemformat")
+  expected_keys <- paste(profile_urls[c(1L, 1L, 2L, 3L)], unlist(field_ids), sep = "\n")
+  expected_levels <- Map(paste, codes, titles)
+  for (order in list(1:3, c(3L, 1L, 2L), 3:1)) {
+    input <- units[order, ]
+    attr(input, "ws_settings") <- settings[rev(order), ]
+    out <- add_metadata(input, metadata_details = TRUE)
+    for (scope in c("unit", "item")) {
+      values <- out[[paste0(scope, "_metadata")]]
+      expect_identical(vapply(values, function(table) table$Itemformat, character(1)),
+                       c(NA_character_, "OA Freie Antwort", "NU Zahl")[order])
+      first <- values[[match(1L, out$ws_id)]]
+      expect_identical(first$Itemformat__format_a, "MC Multiple Choice")
+      expect_identical(first$Itemformat__format_aux, "SC Single Choice")
+      for (workspace in 2:3) {
+        present <- values[[match(workspace, out$ws_id)]]
+        absent <- without_collision[[paste0(scope, "_metadata")]][[workspace - 1L]]
+        expect_identical(dplyr::select(present, Itemformat), dplyr::select(absent, Itemformat))
+        expect_true(is.na(present$Itemformat__format_a))
+        expect_true(is.na(present$Itemformat__format_aux))
+      }
+      definitions <- extract_metadata(out)[[paste0(scope, "_md_profile")]]
+      positions <- match(expected_keys, paste(definitions[[paste0(scope, "_md_profile")]],
+                                             definitions$profile_entry_id, sep = "\n"))
+      expect_false(anyNA(positions))
+      expect_identical(definitions$profile_name[positions], expected_columns)
+      expect_identical(lapply(definitions$metadata_levels[positions], function(table) levels(table$value_label)),
+                       expected_levels[c(1L, 1L, 2L, 3L)])
+      details <- out[[paste0(scope, "_metadata_details")]]
+      expect_identical(lapply(details, function(rows) rows$profile_entry_id), field_ids[order])
+    }
+  }
+})
+
 test_that("a preserved removed concept remains a valid exported factor level", {
   units <- export_fixture(entries = list(export_entry(
     "topic", "Thema", "https://w3id.org/iqb/v51/im/removed", "Gespeicherter Titel"

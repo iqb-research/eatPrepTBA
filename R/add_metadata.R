@@ -14,8 +14,8 @@
 #' The row-bound `metadata_original` list-column preserves the information needed
 #' for later processing in either mode and should be retained unchanged.
 #' Fields remain list-columns if any selected workspace profile permits multiple
-#' values. A field name that is unique within each selected profile remains a
-#' shared output column across workspaces, even if its field IDs differ.
+#' values. A field name that is unique within its profile remains a shared output
+#' column across workspaces, even if IDs differ or another profile has a collision.
 #' Names that collide within a profile or with item identity columns are qualified;
 #' field IDs remain available in the optional details and extracted definitions.
 #' Single-valued fields ignore empty entries and export identical selections once,
@@ -128,7 +128,7 @@ metadata_output_names <- function(definitions) {
   # Item identities share the table with exported fields and must never be renamed.
   reserved <- c("item_no", "item_id", "item_uuid", "variable_id", "variable_ref",
                 "item_order", "item_description", "item_created", "item_changed", ".unit_row")
-  needs_id <- base %in% c(base[collision], reserved)
+  needs_id <- collision | base %in% reserved
   # Profile-local IDs identify selections, but do not split an otherwise
   # unambiguous output column shared by several workspace profiles.
   identity <- paste(base, ifelse(needs_id, id, ""), sep = "\n")

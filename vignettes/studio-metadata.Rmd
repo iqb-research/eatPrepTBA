@@ -72,14 +72,15 @@ A numeric annotation such as `5` cannot by itself prove what its author intended
 The original is retained even if a current vocabulary confirms that `5` is also
 a published notation.
 
-Field names that are unique within each selected profile remain shared output
+Field names that are unique within their own profile remain shared output
 columns across workspaces. For example, `Itemformat` stays one column even if
 different profiles assign different field IDs to it. Resolution, cardinality
 checks and factor levels still use each profile's own field definition. The IDs
 are available in the optional metadata details and extracted definitions.
 If distinct fields within a profile normalize to the same name, or a field name
 conflicts with an item identity column, the export qualifies the names to keep
-the values separate. The definition tables expose both the output name and the
+the values separate. A collision in one profile does not rename unambiguous
+fields in other profiles. The definition tables expose both the output name and the
 original name. A legacy field without an ID can only be matched by an unambiguous
 name.
 
@@ -112,6 +113,10 @@ documented HTTP retries are separate attempts at the same resource.
 
 `add_metadata()` reuses a complete compatible attached snapshot. It therefore
 does not combine fresh labels with codes resolved from an earlier revision.
+Workspace settings must be retrieved successfully before `get_units()` refreshes
+units. If that request fails, the operation aborts and leaves the caller's existing
+units unchanged; unavailable settings cannot establish which metadata profiles
+currently apply. A successful response without configured profiles remains valid.
 With `get_units(..., metadata = FALSE)`, raw metadata are parsed and one complete
 snapshot is obtained when `add_metadata()` is called.
 
@@ -158,6 +163,9 @@ Malformed vocabulary labels, such as a language value containing `[null]`, are
 invalid resource data and follow this same fallback/error policy. Missing labels
 are a separate state. Vocabulary query parameters and escaped path separators
 are preserved when locating the publication's `index.json`.
+Notations accept text and numeric legacy codes, including flat arrays of such
+codes. Booleans, objects and nested arrays are invalid resources and trigger the
+same snapshot fallback before they can become exported text or factor levels.
 
 ## Factors and migration
 

@@ -72,6 +72,8 @@ from older detail tables and item identities, when the API omits metadata.
 These already prepared data remain prepared even with \code{metadata = FALSE}.
 Older exports without original records or detail tables cannot serve as a
 fallback and cause an explicit error in this case.
+Workspace settings must be retrieved successfully before refreshing units;
+a failed settings request aborts without replacing existing units.
 A failed metadata lookup can reuse a compatible complete previous snapshot with
 a warning. Without one, raw metadata remain available with unresolved status;
 \code{\link[=add_metadata]{add_metadata()}} requires a complete snapshot before producing an export.
