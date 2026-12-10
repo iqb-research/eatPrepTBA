@@ -10,7 +10,21 @@ empty_metadata_fields <- function() {
 canonical_vocabulary_url <- function(url) {
   url <- trimws(as.character(url), whitespace = "[\\h\\v]")
   url[!is.na(url) & !nzchar(url)] <- NA_character_
-  sub("/index\\.json$", "", sub("/+$", "", url))
+  present <- which(!is.na(url))
+  distinct <- unique(url[present])
+  normalized <- vapply(distinct, function(value) {
+    tryCatch({
+      # Work on the encoded path: query parameters, fragments and escaped path
+      # separators must retain their meaning when removing the publication file.
+      path <- curl::curl_parse_url(value, decode = FALSE)$path
+      path <- sub("/index\\.json$", "", sub("/+$", "", path))
+      curl::curl_modify_url(value, path = I(path))
+    }, error = function(cnd) {
+      metadata_invalid("Invalid vocabulary URL.", resource = value, parent = cnd)
+    })
+  }, character(1), USE.NAMES = FALSE)
+  url[present] <- normalized[match(url[present], distinct)]
+  url
 }
 
 metadata_invalid <- function(message, resource = NULL, parent = NULL) {
@@ -81,6 +95,32 @@ empty_metadata_vocabulary <- function() {
   tibble::tibble(id = character(), label = character(), notations = list())
 }
 
+metadata_vocabulary_label <- function(concept, resource = NULL) {
+  scalar_label <- function(value) {
+    if (is.null(value) || !length(value)) return(NA_character_)
+    if (is.list(value) && is.null(names(value)) && length(value) == 1L) {
+      value <- value[[1L]]
+    }
+    if (!is.character(value) || length(value) != 1L) {
+      metadata_invalid("Vocabulary labels must be text or a single text value.", resource)
+    }
+    value <- trimws(value, whitespace = "[\\h\\v]")
+    if (is.na(value) || !nzchar(value)) NA_character_ else value
+  }
+  labels <- concept[["prefLabel"]]
+  if (is.null(labels) || !length(labels)) return(scalar_label(concept[["prefLabel.de"]]))
+  if (!is.list(labels) || is.null(names(labels)) || anyNA(names(labels)) ||
+      any(!nzchar(names(labels))) || anyDuplicated(names(labels))) {
+    metadata_invalid("Vocabulary prefLabel must be an object with unique language names.", resource)
+  }
+  # Validate every language before choosing one; invalid data must not depend on
+  # whether it happens to be the currently preferred display language.
+  labels <- vapply(labels, scalar_label, character(1))
+  if ("de" %in% names(labels) && !is.na(labels[["de"]])) return(labels[["de"]])
+  labels <- labels[!is.na(labels)]
+  if (length(labels)) labels[[1L]] else NA_character_
+}
+
 parse_metadata_vocabulary <- function(document, resource = NULL) {
   if (!is.list(document) || !"hasTopConcept" %in% names(document) ||
       !is.list(document$hasTopConcept) || !is.null(names(document$hasTopConcept))) {
@@ -97,18 +137,7 @@ parse_metadata_vocabulary <- function(document, resource = NULL) {
       if (is.na(id) || !nzchar(trimws(id))) {
         metadata_invalid("Every vocabulary concept needs an id.", resource)
       }
-      labels <- concept$prefLabel
-      label <- if (is.list(labels) && !is.null(names(labels))) {
-        preferred <- labels[["de"]]
-        if (is.null(preferred) || !length(preferred) || !nzchar(trimws(preferred[[1L]]))) {
-          preferred <- unlist(labels, use.names = FALSE)
-          preferred <- preferred[!is.na(preferred) & nzchar(trimws(preferred))]
-        }
-        read_scalar_character(preferred)
-      } else {
-        read_scalar_character(concept[["prefLabel.de"]])
-      }
-      if (!is.na(label) && !nzchar(trimws(label))) label <- NA_character_
+      label <- metadata_vocabulary_label(concept, resource)
       notations <- as.character(unlist(concept$notation, use.names = FALSE))
       notations <- trimws(notations, whitespace = "[\\h\\v]")
       notations <- unique(notations[!is.na(notations) & nzchar(notations)])
@@ -135,7 +164,8 @@ parse_metadata_vocabulary <- function(document, resource = NULL) {
 
 read_metadata_vocabulary <- function(url, timeout = 10) {
   url <- canonical_vocabulary_url(url)
-  parse_metadata_vocabulary(read_metadata_json(paste0(url, "/index.json"), timeout = timeout), resource = url)
+  publication_url <- httr2::req_get_url(httr2::req_url_path_append(httr2::request(url), "index.json"))
+  parse_metadata_vocabulary(read_metadata_json(publication_url, timeout = timeout), resource = url)
 }
 
 # Compatibility helpers; production resolution uses normalized snapshot tables.

@@ -48,6 +48,10 @@ Online updates re-read complete current metadata, even if its change timestamp
 is unchanged. Definitions and other cached resources keep their own update rules.
 \code{metadata_source} distinguishes current API data (\code{current}, including explicit
 empty metadata), retained previous data (\code{cached}), and absent data (\code{missing}).
+Previously exported metadata are restored from their original detail tables
+and item identities when the API omits metadata. These already prepared data
+remain prepared even with \code{metadata = FALSE}. Older exports without original
+details cannot serve as a fallback and cause an explicit error in this case.
 A failed metadata lookup can reuse a compatible complete previous snapshot with
 a warning. Without one, raw metadata remain available with unresolved status;
 \code{\link[=add_metadata]{add_metadata()}} requires a complete snapshot before producing an export.

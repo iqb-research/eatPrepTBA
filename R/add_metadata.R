@@ -248,13 +248,17 @@ export_metadata_scope <- function(units, settings, snapshot, md_profile, profile
   definitions$profile_original_name <- definitions$profile_name
   definitions$profile_name <- definitions$profile_output_name
   definitions <- dplyr::select(definitions, -dplyr::all_of(c("profile_url", "profile_output_name")))
-  details <- lapply(seq_len(nrow(units)), function(i) {
-    value <- rows[which(rows$.unit_row == i), , drop = FALSE]
-    dplyr::select(value, -dplyr::any_of(c(".unit_row", ".field_row")))
-  })
-  values <- lapply(seq_len(nrow(units)), function(i) {
-    dplyr::select(base[base$.unit_row == i, , drop = FALSE], -dplyr::all_of(".unit_row"))
-  })
+  # Split once by unit rather than repeatedly scanning and selecting the same
+  # tables for every unit. Explicit levels also retain units with no selections.
+  unit_rows <- seq_len(nrow(units))
+  details <- unname(split(
+    rows[setdiff(names(rows), c(".unit_row", ".field_row"))],
+    factor(rows[[".unit_row"]], levels = unit_rows), drop = FALSE
+  ))
+  values <- unname(split(
+    base[setdiff(names(base), ".unit_row")],
+    factor(base$.unit_row, levels = unit_rows), drop = FALSE
+  ))
   list(values = values, details = details, definitions = definitions)
 }
 
@@ -271,50 +275,36 @@ filter_current_metadata_profiles <- function(units_meta, md_profile, group_cols)
     return(units_meta)
   }
 
-  units_meta %>%
-    dplyr::group_by(dplyr::across(dplyr::any_of(group_cols))) %>%
-    dplyr::mutate(
-      profile_visible = if (has_profile_order) {
-        is.na(.data[["profile_order"]]) | .data[["profile_order"]] >= 0
-      } else {
-        TRUE
-      },
-      profile_matches_workspace = if (has_profile_id) {
-        !is.na(.data[[md_profile]]) &
-          !is.na(.data[["profile_id"]]) &
-          .data[["profile_id"]] == .data[[md_profile]]
-      } else {
-        FALSE
-      },
-      profile_marked_current = if (has_profile_is_current) {
-        !is.na(.data[["profile_is_current"]]) & .data[["profile_is_current"]]
-      } else {
-        FALSE
-      },
-      has_expected_profile = !is.na(.data[[md_profile]]),
-      has_profile_id = if (has_profile_id) any(!is.na(.data[["profile_id"]])) else FALSE,
-      has_workspace_profile = any(.data[["profile_matches_workspace"]] & .data[["profile_visible"]]),
-      has_current_profile = any(.data[["profile_marked_current"]])
-    ) %>%
-    dplyr::filter(
-      dplyr::case_when(
-        !.data[["profile_visible"]] ~ FALSE,
-        .data[["has_workspace_profile"]] ~ .data[["profile_matches_workspace"]],
-        .data[["has_expected_profile"]] & .data[["has_profile_id"]] ~ FALSE,
-        .data[["has_current_profile"]] ~ .data[["profile_marked_current"]],
-        .default = TRUE
-      )
-    ) %>%
-    dplyr::ungroup() %>%
-    dplyr::select(
-      -dplyr::any_of(c(
-        "profile_visible",
-        "profile_matches_workspace",
-        "profile_marked_current",
-        "has_expected_profile",
-        "has_profile_id",
-        "has_workspace_profile",
-        "has_current_profile"
-      ))
-    )
+  assert_cols(units_meta, md_profile, "units_meta")
+  n <- nrow(units_meta)
+  if (!n) return(dplyr::ungroup(units_meta))
+  expected <- !is.na(units_meta[[md_profile]])
+  visible <- if (has_profile_order) {
+    is.na(units_meta$profile_order) | units_meta$profile_order >= 0
+  } else rep(TRUE, n)
+  identified <- if (has_profile_id) !is.na(units_meta$profile_id) else rep(FALSE, n)
+  matches <- if (has_profile_id) {
+    expected & identified & units_meta$profile_id == units_meta[[md_profile]]
+  } else rep(FALSE, n)
+  current <- if (has_profile_is_current) {
+    !is.na(units_meta$profile_is_current) & units_meta$profile_is_current
+  } else rep(FALSE, n)
+  group_cols <- intersect(group_cols, names(units_meta))
+  # Integer group codes keep missing values and delimiter-containing IDs distinct.
+  # This is also used for small per-unit tables during snapshot validation; avoid
+  # constructing a grouped mutate/filter pipeline for each such table.
+  groups <- if (length(group_cols)) {
+    codes <- lapply(units_meta[group_cols], function(x) match(x, unique(x)))
+    split(seq_len(n), do.call(paste, c(codes, sep = ":")))
+  } else list(seq_len(n))
+  keep <- rep(FALSE, n)
+  for (rows in groups) {
+    if (any(matches[rows] & visible[rows])) {
+      keep[rows] <- visible[rows] & matches[rows]
+    } else {
+      keep[rows] <- visible[rows] & (!expected[rows] | !any(identified[rows])) &
+        (if (any(current[rows])) current[rows] else TRUE)
+    }
+  }
+  dplyr::ungroup(units_meta[keep, , drop = FALSE])
 }

@@ -208,7 +208,8 @@ resolve_metadata_profiles <- function(units, snapshot) {
       }
       selected <- which(!is.na(profile$value_id) & nzchar(profile$value_id))
       if (!length(selected)) return(profile)
-      profile$value_text[selected] <- metadata_saved_values(profile)[selected]
+      saved_values <- metadata_saved_values(profile)
+      profile$value_text[selected] <- saved_values[selected]
       profile$value_notation[selected] <- NA_character_
       profile$value_annotation[selected] <- profile$value_raw_annotation[selected]
       profile$annotation_status[selected] <- ifelse(
@@ -256,7 +257,9 @@ resolve_metadata_profiles <- function(units, snapshot) {
         if (is.na(metadata_text(vocabulary$label[[candidate]]))) {
           saved_title <- metadata_text(profile$value_saved_label[[i]])
           if (is.na(concept$value_notation) && is.na(saved_title)) {
-            saved_title <- metadata_text(profile$value_saved_display[[i]])
+            # This source-derived fallback already excludes annotation-only
+            # displays; a missing published title must not reintroduce a note.
+            saved_title <- saved_values[[i]]
           }
           concept$value_text <- format_metadata_value(saved_title, concept$value_notation)
         }

@@ -31,6 +31,10 @@
 #' is unchanged. Definitions and other cached resources keep their own update rules.
 #' `metadata_source` distinguishes current API data (`current`, including explicit
 #' empty metadata), retained previous data (`cached`), and absent data (`missing`).
+#' Previously exported metadata are restored from their original detail tables
+#' and item identities when the API omits metadata. These already prepared data
+#' remain prepared even with `metadata = FALSE`. Older exports without original
+#' details cannot serve as a fallback and cause an explicit error in this case.
 #' A failed metadata lookup can reuse a compatible complete previous snapshot with
 #' a warning. Without one, raw metadata remain available with unresolved status;
 #' [add_metadata()] requires a complete snapshot before producing an export.
@@ -128,7 +132,8 @@ setMethod("get_units",
               dplyr::filter(!is.na(unit_id))
 
             prepare_profiles <- metadata ||
-              (!is.null(units_old) && tibble::has_name(units_old, "items_list"))
+              (!is.null(units_old) && tibble::has_name(units_old, "items_list")) ||
+              metadata_is_exported(units_old)
             units_final <- refresh_unit_resources(
               dplyr::arrange(units_new, ws_id, unit_id), units_old,
               unit_definition = unit_definition, base_req = base_req
@@ -217,9 +222,64 @@ refresh_unit_resources <- function(units, previous, unit_definition, base_req) {
   units
 }
 
+# unit_metadata historically names both Studio JSON and the exported wide table.
+# Treat an export as its own representation, never as an empty raw payload.
+metadata_is_exported <- function(units) {
+  if (is.null(units)) return(FALSE)
+  any(c("item_metadata", "unit_metadata_details", "item_metadata_details") %in% names(units)) ||
+    ("unit_metadata" %in% names(units) &&
+       any(vapply(units$unit_metadata, is.data.frame, logical(1))))
+}
+
+restore_exported_metadata <- function(unit) {
+  fail <- function(reason) {
+    cli::cli_abort(c(
+      "Cannot restore cached metadata for workspace {.val {unit$ws_id}}, unit {.val {unit$unit_id}}: {reason}.",
+      "i" = "The API omitted metadata. Retrieve complete Studio metadata again; exported display tables cannot replace the original values."
+    ), class = "metadata_cache_unrecoverable")
+  }
+  required <- c("unit_metadata_details", "item_metadata_details", "item_metadata")
+  if (!all(required %in% names(unit)) ||
+      !all(vapply(required, function(name) is.data.frame(unit[[name]][[1L]]), logical(1)))) {
+    fail("the export lacks original detail tables or its item inventory")
+  }
+  restore_profiles <- function(details, template) {
+    if (!nrow(details)) return(template)
+    identity <- c("profile_id", "profile_entry_id", "profile_name", "value_id", "value_index")
+    originals <- c("value_text", "value_saved_label", "value_raw_annotation",
+                   "value_saved_display", "value_source")
+    required <- c(identity, originals, if ("item_no" %in% names(template)) "item_no")
+    if (!all(required %in% names(details)) || !is.list(details$value_source) ||
+        !all(vapply(details$value_source, is.list, logical(1)))) {
+      fail("the detail tables lack original values or stable identities")
+    }
+    # Export-only context (output names, workspace IDs and definition URLs) does
+    # not belong to profile rows. Preserve all parser fields and their originals.
+    dplyr::bind_rows(template[0L, ], details[intersect(names(template), names(details))])
+  }
+  unit_profiles <- restore_profiles(unit$unit_metadata_details[[1L]], empty_unit_profiles())
+  items_profiles <- restore_profiles(unit$item_metadata_details[[1L]], empty_items_profiles())
+  items <- unit$item_metadata[[1L]]
+  identity <- c("item_no", "item_id", "variable_id")
+  if (!all(identity %in% names(items)) || anyDuplicated(items$item_no) ||
+      (anyNA(items$item_no) && (nrow(items) != 1L || any(!is.na(items$item_id)))) ||
+      any(!is.na(items_profiles$item_no) & !items_profiles$item_no %in% items$item_no)) {
+    fail("the item inventory is incomplete or does not match the detail tables")
+  }
+  inventory <- c(identity, "variable_ref", "item_uuid", "item_order", "item_description",
+                 "item_created", "item_changed")
+  tibble::tibble(
+    unit_profiles = list(unit_profiles), items_profiles = list(items_profiles),
+    # Include items without annotations; reconstructing this from detail rows
+    # alone would silently delete them and change item numbering.
+    items_list = list(items[intersect(names(items), inventory)])
+  )
+}
+
 # Replace related metadata tables together. Missing API data is not an explicit
 # empty value, and must not erase a previously complete local metadata object.
 refresh_unit_metadata <- function(units, current, previous = NULL, prepare = TRUE) {
+  prepare <- prepare || metadata_is_exported(previous)
   columns <- c("unit_profiles", "items_profiles", "items_list")
   current_rows <- dplyr::left_join(
     units[c("ws_id", "unit_id")],
@@ -244,15 +304,20 @@ refresh_unit_metadata <- function(units, current, previous = NULL, prepare = TRU
     }
     old_row <- previous_rows[i]
     cached <- if (!is.na(old_row)) previous[old_row, ] else NULL
-    available <- !is.null(cached) && !identical(cached$metadata_source, "missing")
+    available <- !is.null(cached) && !identical(cached[["metadata_source"]], "missing")
     if (prepare && available && all(columns %in% names(cached)) &&
         all(vapply(columns, function(column) is.data.frame(cached[[column]][[1L]]), logical(1)))) {
       source[i] <<- "cached"
       return(tibble::as_tibble(lapply(cached[columns], function(x) list(x[[1L]]))))
     }
+    if (available && metadata_is_exported(cached)) {
+      restored <- restore_exported_metadata(cached)
+      source[i] <<- "cached"
+      return(restored)
+    }
     if (available && "unit_metadata" %in% names(cached) &&
         (length(cached$unit_metadata[[1L]]) > 0L ||
-         any(cached$metadata_source %in% c("current", "cached")))) {
+         any(cached[["metadata_source"]] %in% c("current", "cached")))) {
       source[i] <<- "cached"
       raw <- cached$unit_metadata[[1L]]
       return(if (prepare) prepare_metadata(raw) else raw)

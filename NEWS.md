@@ -7,6 +7,9 @@
 * Online refreshes use current raw metadata and item order. Definitions remain cached independently; metadata-only changes preserve prepared coding results. A changed coding dependency invalidates the complete `unit_codes` cache so existing consumers recompute it safely.
 * Profile and vocabulary requests share a bounded, atomic snapshot. A compatible last complete snapshot can be reused with a warning after a failed refresh. `add_metadata()` reuses the attached snapshot, and fails clearly if no complete snapshot is available. Empty responses, removed concepts, removed codes and network failures are distinct states.
 * Field identities no longer depend on normalized labels. Export names are disambiguated when necessary, and exported preserved values remain representable by the factor levels returned by `extract_metadata()`.
+* Empty published titles cannot promote annotation-only saved displays into controlled values or factor levels. A refresh with missing API metadata restores prior exports from original details and item identities; an unrecoverable older export fails explicitly.
+* Invalid vocabulary language labels trigger the typed snapshot fallback. Vocabulary URLs preserve query parameters and escaped path separators when locating `index.json` (requires `curl >= 6.3.0`).
+* Snapshot validation skips profile filtering only when no inferred dependency is possible; export tables are partitioned once per scope. The reproducible synthetic comparison in `inst/benchmarks` includes main as a baseline.
 
 # eatPrepTBA 0.9.8.9053 [2026-12-04]
 

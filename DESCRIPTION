@@ -23,7 +23,7 @@ Roxygen: list(markdown = TRUE)
 Imports: 
     cli,
     crayon,
-    curl,
+    curl (>= 6.3.0),
     digest,
     dplyr,
     eatAutoCode (>= 0.5.0.9008),

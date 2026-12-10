@@ -45,6 +45,8 @@ retain the relationship between each output field, concept and source value.
 | `profile_output_name` | Disambiguated exported field name, available in the detail tables. |
 
 A note such as `Eigener Hinweis` stays separate from a controlled label.
+A saved display containing only that note stays out of controlled values and
+factor levels even when the published concept has neither a title nor a code.
 A numeric annotation such as `5` cannot by itself prove what its author intended.
 The original is retained even if a current vocabulary confirms that `5` is also
 a published notation.
@@ -99,6 +101,11 @@ do. The unit column `metadata_source` reports `current` (including explicitly
 empty data), `cached` (retained because the API omitted metadata), or `missing`
 (no current or previous source). This also applies when parsing is deferred with
 `metadata = FALSE`. Unrelated caller attributes are preserved across refreshes.
+If the previous object came from `add_metadata()`, omitted API metadata are
+restored from its original detail tables and complete item inventory. Such an
+object remains prepared even with `metadata = FALSE`. Older exports without
+these sources cannot safely reconstruct selections and cause a clear error;
+current API data, including explicitly empty data, still take precedence.
 Definitions are reused when their revision is unchanged. Prepared `unit_codes`
 are retained only while every included coding dependency is unchanged: existing
 downstream functions interpret this column as a complete cache.
@@ -118,6 +125,11 @@ Inspect the error's resource and underlying cause, restore connectivity, and ret
 A successful refresh clears stale status. An error on the right-hand side of
 `units_md <- add_metadata(units)` does not assign a new result; a previously existing
 `units_md` can still refer to older data.
+
+Malformed vocabulary labels, such as a language value containing `[null]`, are
+invalid resource data and follow this same fallback/error policy. Missing labels
+are a separate state. Vocabulary query parameters and escaped path separators
+are preserved when locating the publication's `index.json`.
 
 ## Factors and migration
 

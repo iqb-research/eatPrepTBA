@@ -86,8 +86,6 @@ metadata_inferred_vocabulary_urls <- function(units, definitions = list(),
         expected <- unique(stats::na.omit(as.character(settings[[scopes[[scope]]]][settings$ws_id %in% units$ws_id[i]])))
         if (length(expected) == 1L) expected_profile <- expected
       }
-      profile <- metadata_active_rows(profile, expected_profile)
-      if (!nrow(profile)) next
       n <- nrow(profile)
       needed <- rep(TRUE, n)
       profile_id <- rlang::`%||%`(profile[["profile_id"]], rep(NA_character_, n))
@@ -108,7 +106,15 @@ metadata_inferred_vocabulary_urls <- function(units, definitions = list(),
         covered <- !is.na(matched) & !is.na(fields$vocabulary_url[matched])
         needed[rows[covered]] <- FALSE
       }
-      ids <- c(ids, as.character(profile[["value_id"]][needed]))
+      # Fields with explicit vocabulary resources cannot introduce an inferred
+      # dependency. Only filter active profiles when uncovered IDs remain, but
+      # retain all rows for that filter: covered rows can establish the active
+      # profile and thereby exclude a retired uncovered one.
+      needed <- needed & !is.na(profile[["value_id"]])
+      if (!any(needed)) next
+      profile[[".snapshot_inferred"]] <- needed
+      active <- metadata_active_rows(profile, expected_profile)
+      ids <- c(ids, as.character(active[["value_id"]][active[[".snapshot_inferred"]]]))
     }
   }
   urls <- metadata_vocabulary_url(ids)
