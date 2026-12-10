@@ -1,6 +1,8 @@
 # Get workspace settings
 
-This function returns the workspace settings for a single workspace.
+This function returns the workspace settings for a single workspace. A
+failed workspace request aborts: unavailable settings must not be
+interpreted as a workspace without configured metadata profiles.
 
 ## Usage
 

@@ -18,19 +18,50 @@ omitted value lists are handled like empty lists. VariableInfo 2 has no
 page field, so `variable_page` is `NA` for those records. When unit
 definitions are retrieved,
 [`add_coding_scheme()`](https://iqb-research.github.io/eatPrepTBA/reference/add_coding_scheme.md)
-uses the extracted locations in preference to legacy page fields. For
-Studio educational standards, numbers in `unit_profiles` and
-`items_profiles` are resolved by ID from the public IQB vocabularies
-when available. Each needed vocabulary is fetched once per call. Saved
-texts are retained if a number cannot be resolved.
+uses the extracted locations in preference to legacy page fields.
+Vocabulary values are resolved by concept ID against a shared metadata
+snapshot. Published notations and titles use the form `Code Title`,
+including Leitidee and primary/secondary educational standards. Original
+Studio values and annotations remain separate in `metadata_original`;
+`metadata_details = TRUE` also exposes them in the profile tables. This
+option changes the returned view, not the metadata requests or
+interpretation. Online updates re-read complete current metadata, even
+if its change timestamp is unchanged. Definitions and other cached
+resources keep their own update rules. `metadata_source` distinguishes
+current API data (`current`, including explicit empty metadata),
+retained previous data (`cached`), and absent data (`missing`).
+Previously exported metadata are restored from their retained originals,
+or from older detail tables and item identities, when the API omits
+metadata. These already prepared data remain prepared even with
+`metadata = FALSE`. Older exports without original records or detail
+tables cannot serve as a fallback and cause an explicit error in this
+case. Workspace settings must be retrieved successfully before
+refreshing units; a failed settings request aborts without replacing
+existing units. A failed metadata lookup can reuse a compatible complete
+previous snapshot with a warning. Without one, raw metadata remain
+available with unresolved status;
+[`add_metadata()`](https://iqb-research.github.io/eatPrepTBA/reference/add_metadata.md)
+requires a complete snapshot before producing an export.
 
 ## Usage
 
 ``` r
-get_units(workspace, units = NULL, metadata = TRUE, unit_definition = FALSE)
+get_units(
+  workspace,
+  units = NULL,
+  metadata = TRUE,
+  unit_definition = FALSE,
+  metadata_details = FALSE
+)
 
 # S4 method for class 'WorkspaceStudio'
-get_units(workspace, units = NULL, metadata = TRUE, unit_definition = FALSE)
+get_units(
+  workspace,
+  units = NULL,
+  metadata = TRUE,
+  unit_definition = FALSE,
+  metadata_details = FALSE
+)
 ```
 
 ## Arguments
@@ -56,6 +87,14 @@ get_units(workspace, units = NULL, metadata = TRUE, unit_definition = FALSE)
   Logical. Should the unit definition be added? Defaults to `FALSE`.
   This function also infers the pages of the variables from the unit
   definition.
+
+- metadata_details:
+
+  Logical. Include original values, annotations and resolution statuses
+  in the profile tables? Defaults to `FALSE`, which returns their
+  compact six-column unit and seven-column item views. Originals for
+  prepared profiles remain in `metadata_original` for subsequent
+  processing regardless of this setting.
 
 ## Value
 

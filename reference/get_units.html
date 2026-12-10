@@ -16,10 +16,26 @@ become empty strings; omitted value lists are handled like empty lists. Variable
 has no page field, so variable_page is NA for those records. When unit
 definitions are retrieved, add_coding_scheme() uses the extracted locations
 in preference to legacy page fields.
-For Studio educational standards, numbers in unit_profiles and
-items_profiles are resolved by ID from the public IQB vocabularies when
-available. Each needed vocabulary is fetched once per call. Saved texts are
-retained if a number cannot be resolved."><meta property="og:description" content="This function returns the unit information for multiple units.
+Vocabulary values are resolved by concept ID against a shared metadata
+snapshot. Published notations and titles use the form Code Title, including
+Leitidee and primary/secondary educational standards. Original Studio values
+and annotations remain separate in metadata_original; metadata_details = TRUE
+also exposes them in the profile tables. This option changes the returned view,
+not the metadata requests or interpretation.
+Online updates re-read complete current metadata, even if its change timestamp
+is unchanged. Definitions and other cached resources keep their own update rules.
+metadata_source distinguishes current API data (current, including explicit
+empty metadata), retained previous data (cached), and absent data (missing).
+Previously exported metadata are restored from their retained originals, or
+from older detail tables and item identities, when the API omits metadata.
+These already prepared data remain prepared even with metadata = FALSE.
+Older exports without original records or detail tables cannot serve as a
+fallback and cause an explicit error in this case.
+Workspace settings must be retrieved successfully before refreshing units;
+a failed settings request aborts without replacing existing units.
+A failed metadata lookup can reuse a compatible complete previous snapshot with
+a warning. Without one, raw metadata remain available with unresolved status;
+add_metadata() requires a complete snapshot before producing an export."><meta property="og:description" content="This function returns the unit information for multiple units.
 Current Studio Lite versions store item-variable links as
 sourceVariableId/sourceVariableUuid; eatPrepTBA returns them as
 variable_id and variable_ref. Older locally stored metadata with
@@ -36,10 +52,26 @@ become empty strings; omitted value lists are handled like empty lists. Variable
 has no page field, so variable_page is NA for those records. When unit
 definitions are retrieved, add_coding_scheme() uses the extracted locations
 in preference to legacy page fields.
-For Studio educational standards, numbers in unit_profiles and
-items_profiles are resolved by ID from the public IQB vocabularies when
-available. Each needed vocabulary is fetched once per call. Saved texts are
-retained if a number cannot be resolved."><meta property="og:image" content="https://iqb-research.github.io/eatPrepTBA/logo.png"></head><body>
+Vocabulary values are resolved by concept ID against a shared metadata
+snapshot. Published notations and titles use the form Code Title, including
+Leitidee and primary/secondary educational standards. Original Studio values
+and annotations remain separate in metadata_original; metadata_details = TRUE
+also exposes them in the profile tables. This option changes the returned view,
+not the metadata requests or interpretation.
+Online updates re-read complete current metadata, even if its change timestamp
+is unchanged. Definitions and other cached resources keep their own update rules.
+metadata_source distinguishes current API data (current, including explicit
+empty metadata), retained previous data (cached), and absent data (missing).
+Previously exported metadata are restored from their retained originals, or
+from older detail tables and item identities, when the API omits metadata.
+These already prepared data remain prepared even with metadata = FALSE.
+Older exports without original records or detail tables cannot serve as a
+fallback and cause an explicit error in this case.
+Workspace settings must be retrieved successfully before refreshing units;
+a failed settings request aborts without replacing existing units.
+A failed metadata lookup can reuse a compatible complete previous snapshot with
+a warning. Without one, raw metadata remain available with unresolved status;
+add_metadata() requires a complete snapshot before producing an export."><meta property="og:image" content="https://iqb-research.github.io/eatPrepTBA/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -47,7 +79,7 @@ retained if a number cannot be resolved."><meta property="og:image" content="htt
 
     <a class="navbar-brand me-2" href="../index.html">eatPrepTBA</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9053</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.9.8.9054</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -64,6 +96,7 @@ retained if a number cannot be resolved."><meta property="og:image" content="htt
     <li><a class="dropdown-item" href="../articles/log-data.html">Log-Daten</a></li>
     <li><a class="dropdown-item" href="../articles/prepare-codebooks.html">Prepare Codebooks</a></li>
     <li><a class="dropdown-item" href="../articles/working-with-iqb-apis.html">How eatPrepTBA communicates with IQB APIs</a></li>
+    <li><a class="dropdown-item" href="../articles/studio-metadata.html">Studio metadata and vocabulary snapshots</a></li>
   </ul></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://sachseka.github.io/eatPrepTBAworkshop/">Workshop</a></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -99,18 +132,46 @@ become empty strings; omitted value lists are handled like empty lists. Variable
 has no page field, so <code>variable_page</code> is <code>NA</code> for those records. When unit
 definitions are retrieved, <code><a href="add_coding_scheme.html">add_coding_scheme()</a></code> uses the extracted locations
 in preference to legacy page fields.
-For Studio educational standards, numbers in <code>unit_profiles</code> and
-<code>items_profiles</code> are resolved by ID from the public IQB vocabularies when
-available. Each needed vocabulary is fetched once per call. Saved texts are
-retained if a number cannot be resolved.</p>
+Vocabulary values are resolved by concept ID against a shared metadata
+snapshot. Published notations and titles use the form <code>Code Title</code>, including
+Leitidee and primary/secondary educational standards. Original Studio values
+and annotations remain separate in <code>metadata_original</code>; <code>metadata_details = TRUE</code>
+also exposes them in the profile tables. This option changes the returned view,
+not the metadata requests or interpretation.
+Online updates re-read complete current metadata, even if its change timestamp
+is unchanged. Definitions and other cached resources keep their own update rules.
+<code>metadata_source</code> distinguishes current API data (<code>current</code>, including explicit
+empty metadata), retained previous data (<code>cached</code>), and absent data (<code>missing</code>).
+Previously exported metadata are restored from their retained originals, or
+from older detail tables and item identities, when the API omits metadata.
+These already prepared data remain prepared even with <code>metadata = FALSE</code>.
+Older exports without original records or detail tables cannot serve as a
+fallback and cause an explicit error in this case.
+Workspace settings must be retrieved successfully before refreshing units;
+a failed settings request aborts without replacing existing units.
+A failed metadata lookup can reuse a compatible complete previous snapshot with
+a warning. Without one, raw metadata remain available with unresolved status;
+<code><a href="add_metadata.html">add_metadata()</a></code> requires a complete snapshot before producing an export.</p>
     </div>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">get_units</span><span class="op">(</span><span class="va">workspace</span>, units <span class="op">=</span> <span class="cn">NULL</span>, metadata <span class="op">=</span> <span class="cn">TRUE</span>, unit_definition <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">get_units</span><span class="op">(</span></span>
+<span>  <span class="va">workspace</span>,</span>
+<span>  units <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  metadata <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  unit_definition <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  metadata_details <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S4 method for class 'WorkspaceStudio'</span></span>
-<span><span class="fu">get_units</span><span class="op">(</span><span class="va">workspace</span>, units <span class="op">=</span> <span class="cn">NULL</span>, metadata <span class="op">=</span> <span class="cn">TRUE</span>, unit_definition <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">get_units</span><span class="op">(</span></span>
+<span>  <span class="va">workspace</span>,</span>
+<span>  units <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  metadata <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  unit_definition <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  metadata_details <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -131,6 +192,13 @@ retained if a number cannot be resolved.</p>
 
 <dt id="arg-unit-definition">unit_definition<a class="anchor" aria-label="anchor" href="#arg-unit-definition"></a></dt>
 <dd><p>Logical. Should the unit definition be added? Defaults to <code>FALSE</code>. This function also infers the pages of the variables from the unit definition.</p></dd>
+
+
+<dt id="arg-metadata-details">metadata_details<a class="anchor" aria-label="anchor" href="#arg-metadata-details"></a></dt>
+<dd><p>Logical. Include original values, annotations and resolution
+statuses in the profile tables? Defaults to <code>FALSE</code>, which returns their compact
+six-column unit and seven-column item views. Originals for prepared profiles
+remain in <code>metadata_original</code> for subsequent processing regardless of this setting.</p></dd>
 
 </dl></div>
     <div class="section level2">

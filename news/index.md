@@ -1,5 +1,83 @@
 # Changelog
 
+## eatPrepTBA 0.9.8.9054 \[2026-12-10\]
+
+### Studio metadata (#122)
+
+- [`get_units()`](https://iqb-research.github.io/eatPrepTBA/reference/get_units.md)
+  resolves current vocabulary codes and titles by concept ID for all
+  vocabulary fields, including Leitidee and primary/secondary
+  educational standards. Multiple selections retain their own IDs,
+  labels and order. Displays consistently use `Code Title`.
+- Original Studio labels, legacy text, annotations and saved displays
+  remain separate from resolved values.
+  [`get_units()`](https://iqb-research.github.io/eatPrepTBA/reference/get_units.md)
+  and
+  [`add_metadata()`](https://iqb-research.github.io/eatPrepTBA/reference/add_metadata.md)
+  default to `metadata_details = FALSE`: profile tables retain their
+  historical columns, and detailed export tables are optional. Set
+  `metadata_details = TRUE` to expose field identities, source values
+  and resolution status. Both modes retain the originals per unit in
+  `metadata_original` for subsequent processing and cache fallback. This
+  intentionally replaces the saved-display precedence introduced in
+  \#115.
+- Online refreshes use current raw metadata and item order. Definitions
+  remain cached independently; metadata-only changes preserve prepared
+  coding results. A changed coding dependency invalidates the complete
+  `unit_codes` cache so existing consumers recompute it safely.
+- Profile and vocabulary requests share a bounded, atomic snapshot. A
+  compatible last complete snapshot can be reused with a warning after a
+  failed refresh.
+  [`add_metadata()`](https://iqb-research.github.io/eatPrepTBA/reference/add_metadata.md)
+  reuses the attached snapshot, and fails clearly if no complete
+  snapshot is available. Empty responses, removed concepts, removed
+  codes and network failures are distinct states.
+- Field identities no longer depend on normalized labels. Fields such as
+  `Itemformat` keep one shared output column across workspace profiles
+  even when their field IDs differ; the IDs remain available in optional
+  metadata details and extracted definitions. Collisions within one
+  profile qualify only the affected fields, so unambiguous fields in
+  other workspaces retain their names. Item identity columns remain
+  protected. Exported preserved values remain representable by the
+  factor levels returned by
+  [`extract_metadata()`](https://iqb-research.github.io/eatPrepTBA/reference/extract_metadata.md).
+- Wide metadata tables retain the earlier output convention: only fields
+  present in the active source metadata become columns, in their
+  first-occurrence order, including explicitly empty fields. Unused
+  profile definitions do not add empty columns. Missing multiple
+  selections remain `NULL` list elements, while present entries without
+  a display value retain `NA`. Full profile definitions remain available
+  through
+  [`extract_metadata()`](https://iqb-research.github.io/eatPrepTBA/reference/extract_metadata.md)
+  in either detail mode.
+- Single-value fields collapse repeated identical selections and ignore
+  empty entries alongside populated selections. An explicitly empty
+  field retains one `NA`, also when another workspace permits multiple
+  values and the shared output is a list-column; default
+  [`unnest()`](https://tidyr.tidyverse.org/reference/unnest.html)
+  therefore retains that row. Every original record remains in the
+  details. Conflicting selections still fail, with workspace, unit, item
+  and field information in the diagnostic.
+- Empty published titles retain available saved titles without
+  duplicating known code aliases or promoting annotation-only displays
+  into controlled values or factor levels. A refresh with missing API
+  metadata restores prior exports from original details and item
+  identities; an unrecoverable older export fails explicitly.
+- Invalid vocabulary language labels and malformed resource fields
+  trigger the typed snapshot fallback. Notations reject booleans,
+  objects and nested arrays before text conversion while retaining valid
+  text and numeric legacy codes. Vocabulary URLs preserve query
+  parameters and escaped path separators when locating `index.json` and
+  matching concepts (requires `curl >= 6.3.0`).
+- Failed workspace settings requests abort before refreshing units
+  instead of treating unavailable profile settings as absent. Empty
+  workspaces and missing unit statuses no longer impose an incompatible
+  type on numeric or textual status IDs.
+- Snapshot validation skips profile filtering only when no inferred
+  dependency is possible; export tables are partitioned once per scope.
+  The reproducible synthetic comparison in `inst/benchmarks` includes
+  main as a baseline.
+
 ## eatPrepTBA 0.9.8.9053 \[2026-12-04\]
 
 ### new features
