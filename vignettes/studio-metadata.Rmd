@@ -72,10 +72,16 @@ A numeric annotation such as `5` cannot by itself prove what its author intended
 The original is retained even if a current vocabulary confirms that `5` is also
 a published notation.
 
-Where field names are unambiguous, existing names remain unchanged. If distinct
-fields normalize to the same name, the export qualifies their names with stable
-field IDs. The definition tables expose both the output name and the original
-name. A legacy field without an ID can only be matched by an unambiguous name.
+Field names that are unique within each selected profile remain shared output
+columns across workspaces. For example, `Itemformat` stays one column even if
+different profiles assign different field IDs to it. Resolution, cardinality
+checks and factor levels still use each profile's own field definition. The IDs
+are available in the optional metadata details and extracted definitions.
+If distinct fields within a profile normalize to the same name, or a field name
+conflicts with an item identity column, the export qualifies the names to keep
+the values separate. The definition tables expose both the output name and the
+original name. A legacy field without an ID can only be matched by an unambiguous
+name.
 
 ## Current values and original values
 

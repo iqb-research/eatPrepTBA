@@ -56,6 +56,75 @@ test_that("stable field IDs disambiguate normalized names without merging select
   expect_identical(names_forward, rev(names_reverse))
 })
 
+test_that("unambiguous Itemformat fields share an export column across different profile IDs", {
+  urls <- c("https://w3id.org/iqb/v51/im", "https://example.test/other-formats")
+  field <- function(id, url) tibble::tibble(
+    profile_entry_id = id, profile_name = "Itemformat", profile_label = "Itemformat",
+    profile_type = "vocabulary", multiple = FALSE, vocabulary_url = url
+  )
+  vocabularies <- list(
+    tibble::tibble(id = paste0(urls[1L], c("/mc", "/match")), label = c("Multiple Choice", "Zuordnung"),
+                  notations = list("MC", "ZU")),
+    tibble::tibble(id = paste0(urls[2L], c("/open", "/number")), label = c("Freie Antwort", "Zahl"),
+                  notations = list("OA", "NU"))
+  )
+  first <- export_fixture(field("format_a", urls[1L]),
+    list(export_entry("format_a", "Itemformat", vocabularies[[1L]]$id[1L], "Old MC")), vocabularies[[1L]])
+  second <- export_fixture(field("format_b", urls[2L]),
+    list(export_entry("format_b", "Itemformat", vocabularies[[2L]]$id[1L], "Old OA")), vocabularies[[2L]])
+  second$ws_id <- 2L
+  other_profile <- "https://example.test/other-format-profile"
+  for (column in c("unit_profiles", "items_profiles")) second[[column]][[1L]]$profile_id <- other_profile
+  units <- dplyr::bind_rows(first, second)
+  settings <- dplyr::bind_rows(attr(first, "ws_settings"), tibble::tibble(
+    ws_id = 2L, item_md_profile = other_profile, unit_md_profile = other_profile
+  ))
+  attr(units, "ws_settings") <- settings
+  snapshot <- attr(first, "metadata_snapshot")
+  snapshot$profiles[[other_profile]] <- field("format_b", urls[2L])
+  snapshot$vocabularies[[urls[2L]]] <- vocabularies[[2L]]
+  attr(units, "metadata_snapshot") <- snapshot
+  units <- metadata_project_profiles(units, FALSE)
+  testthat::local_mocked_bindings(
+    load_metadata_snapshot = function(...) stop("No network access in the synthetic export test"),
+    .package = "eatPrepTBA"
+  )
+  expected <- c("MC Multiple Choice", "OA Freie Antwort")
+  field_ids <- c("format_a", "format_b")
+  profile_urls <- c(names(snapshot$profiles)[1L], other_profile)
+  for (order in list(1:2, 2:1)) {
+    input <- units[order, ]
+    attr(input, "ws_settings") <- settings[order, ]
+    for (details in c(FALSE, TRUE)) {
+      out <- add_metadata(input, metadata_details = details)
+      expect_identical(out$ws_id, as.integer(order))
+      for (scope in c("unit", "item")) {
+        tables <- out[[paste0(scope, "_metadata")]]
+        expect_identical(vapply(tables, function(table) {
+          dplyr::select(table, Itemformat)$Itemformat
+        }, character(1)), expected[order])
+        expect_true(all(vapply(tables, function(table) is.character(table$Itemformat), logical(1))))
+        expect_true(all(vapply(tables, function(table) sum(grepl("^Itemformat", names(table))) == 1L, logical(1))))
+        definitions <- extract_metadata(out)[[paste0(scope, "_md_profile")]]
+        positions <- match(field_ids, definitions$profile_entry_id)
+        expect_false(anyNA(positions))
+        expect_identical(definitions$profile_name[positions], rep("Itemformat", 2L))
+        expect_identical(definitions[[paste0(scope, "_md_profile")]][positions], profile_urls)
+        expect_identical(levels(definitions$metadata_levels[[positions[1L]]]$value_label),
+                         c("MC Multiple Choice", "ZU Zuordnung"))
+        expect_identical(levels(definitions$metadata_levels[[positions[2L]]]$value_label),
+                         c("OA Freie Antwort", "NU Zahl"))
+        if (details) {
+          rows <- out[[paste0(scope, "_metadata_details")]]
+          expect_identical(vapply(rows, function(row) row$profile_entry_id, character(1)), field_ids[order])
+          expect_identical(vapply(rows, function(row) row$value_id, character(1)),
+                           c(vocabularies[[1L]]$id[1L], vocabularies[[2L]]$id[1L])[order])
+        }
+      }
+    }
+  }
+})
+
 test_that("a preserved removed concept remains a valid exported factor level", {
   units <- export_fixture(entries = list(export_entry(
     "topic", "Thema", "https://w3id.org/iqb/v51/im/removed", "Gespeicherter Titel"
@@ -118,10 +187,10 @@ test_that("missing item profiles and empty selected units retain predictable tab
   expect_identical(nrow(extract_metadata(empty_out)$unit_md_profile), 0L)
 })
 
-test_that("mixed workspace cardinalities retain list-columns consistently", {
+test_that("mixed workspace cardinalities retain list-columns across different field IDs", {
   first <- export_fixture()
   second <- export_fixture(entries = list(export_entry(
-    "topic", "Thema", rep("https://w3id.org/iqb/v51/im/known", 2L), c("A", "B")
+    "other-topic", "Thema", rep("https://w3id.org/iqb/v51/im/known", 2L), c("A", "B")
   )))
   second$ws_id <- 2L
   other_url <- "https://example.org/multiple-profile"
@@ -133,13 +202,20 @@ test_that("mixed workspace cardinalities retain list-columns consistently", {
   ))
   snapshot <- attr(first, "metadata_snapshot")
   fields <- snapshot$profiles[[1L]]
+  fields$profile_entry_id <- "other-topic"
   fields$multiple <- TRUE
   snapshot$profiles[[other_url]] <- fields
   attr(units, "metadata_snapshot") <- snapshot
   out <- add_metadata(units)
   expect_identical(nrow(out), 2L)
-  expect_identical(out$unit_metadata[[1L]]$Thema, list("5 Bekannt"))
-  expect_identical(out$unit_metadata[[2L]]$Thema, list(c("5 Bekannt", "5 Bekannt")))
+  for (scope in c("unit", "item")) {
+    values <- out[[paste0(scope, "_metadata")]]
+    expect_identical(values[[1L]]$Thema, list("5 Bekannt"))
+    expect_identical(values[[2L]]$Thema, list(c("5 Bekannt", "5 Bekannt")))
+    definitions <- extract_metadata(out)[[paste0(scope, "_md_profile")]]
+    expect_identical(definitions$profile_entry_id, c("topic", "other-topic"))
+    expect_identical(definitions$multiple, c(FALSE, TRUE))
+  }
 })
 
 test_that("generated field names do not collide with literal names or item identities", {
@@ -151,6 +227,19 @@ test_that("generated field names do not collide with literal names or item ident
   expect_false(anyDuplicated(names) > 0L)
   expect_false("item_id" %in% names)
   expect_identical(names, rev(metadata_output_names(fields[4:1, ])))
+
+  # Literal names shared by two other profiles must stay shared even when a
+  # generated name from the first profile requires the hash fallback.
+  cross_profile <- tibble::tibble(
+    profile_url = c("first", "first", "second", "third"),
+    profile_entry_id = c("a", "b", "literal-second", "literal-third"),
+    profile_name = c("Thema", "Thema", "Thema__a", "Thema__a")
+  )
+  cross_names <- metadata_output_names(cross_profile)
+  expect_identical(cross_names[3L], cross_names[4L])
+  expect_length(unique(cross_names), 3L)
+  expect_false(cross_names[3L] %in% cross_names[1:2])
+  expect_identical(cross_names, rev(metadata_output_names(cross_profile[4:1, ])))
 })
 
 test_that("prepared output is never reinterpreted as raw Studio metadata", {

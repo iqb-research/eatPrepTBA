@@ -28,7 +28,10 @@ statuses are exposed in \code{unit_metadata_details} and \code{item_metadata_det
 The row-bound \code{metadata_original} list-column preserves the information needed
 for later processing in either mode and should be retained unchanged.
 Fields remain list-columns if any selected workspace profile permits multiple
-values. Field names that would collide are qualified with stable field IDs.
+values. A field name that is unique within each selected profile remains a
+shared output column across workspaces, even if its field IDs differ.
+Names that collide within a profile or with item identity columns are qualified;
+field IDs remain available in the optional details and extracted definitions.
 Single-valued fields ignore empty entries and export identical selections once,
 retaining all original records in the details. Conflicting values cause an error
 identifying the workspace, unit, item (if applicable), and field.
