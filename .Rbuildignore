@@ -8,5 +8,6 @@
 ^Meta$
 ^\.httr-oauth$
 ^\.github$
+^\.git$
 ^README\.Rmd$
 ^to_be_reactivated$

@@ -5,6 +5,8 @@
 #'
 #' @description
 #' This function returns the workspace settings for a single workspace.
+#' A failed workspace request aborts: unavailable settings must not be interpreted
+#' as a workspace without configured metadata profiles.
 #'
 #' @return A tibble.
 #' @export
@@ -55,6 +57,12 @@ setMethod("get_settings",
                            default = list())
                 }
               )
+
+            failed_ws <- ws_id[lengths(resp_ws) == 0L]
+            if (length(failed_ws)) {
+              cli::cli_abort("Workspace settings could not be retrieved for {.val {failed_ws}}. Retry before refreshing units.",
+                             class = "studio_settings_unavailable", ws_id = failed_ws)
+            }
 
             # Default settings
             ws_prep <-

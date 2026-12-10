@@ -1,17 +1,14 @@
 mock_mixed_metadata_units <- function() {
-  testthat::local_mocked_bindings(
-    get_metadata_profile = function(url) {
+  definitions <- stats::setNames(lapply(c("single", "multi"), function(url) {
       tibble::tibble(
+        profile_entry_id = c("grade", "topic", "title"),
         profile_name = c("Klassenstufe", "Thema", "Titel"),
+        profile_label = c("Klassenstufe", "Thema", "Titel"),
         profile_type = "text",
         multiple = c(url == "multi", url == "multi", FALSE),
-        data = rep(list(tibble::tibble(
-          value_id = NA_character_, value_label = NA_character_
-        )), 3)
+        vocabulary_url = NA_character_
       )
-    },
-    .package = "eatPrepTBA", .env = parent.frame()
-  )
+    }), c("single", "multi"))
 
   grades <- list("5", c("5", "6", "7", "8"), c("7", "8"))
   topics <- list("A", c("A", "B"), c("A", "B", "C", "D"))
@@ -37,6 +34,7 @@ mock_mixed_metadata_units <- function() {
     unit_md_profile = c("single", "multi"),
     item_md_profile = c("single", "multi")
   )
+  attr(units, "metadata_snapshot") <- new_metadata_snapshot(profiles = definitions)
   units
 }
 
@@ -241,7 +239,10 @@ test_that("read_items_profiles supports metadata-values 3 vocabulary entries", {
   expect_equal(profiles$profile_order, 1L)
   expect_equal(profiles$profile_name, "Schulform")
   expect_equal(profiles$value_id, "https://example.test/vocab/primary")
-  expect_equal(profiles$value_text, "Primarstufe")
+  # D2: the selected concept's label and its annotation have separate outputs.
+  expect_equal(profiles$value_text, "Grundschule")
+  expect_equal(profiles$value_annotation, "Primarstufe")
+  expect_equal(profiles$value_raw_annotation, "Primarstufe")
 })
 
 test_that("read_items_profiles keeps legacy vocabulary texts aligned with their IDs", {
@@ -313,7 +314,9 @@ test_that("read_entry_values falls back for blank legacy vocabulary texts", {
   values <- eatPrepTBA:::read_entry_values(entry)
 
   expect_equal(values$value_id, c("a", "b", "c"))
-  expect_equal(values$value_text, c("3.1.1 Standard A", "Standard B", "Standard C"))
+  # D2: a note without a label is preserved as an annotation, not a category.
+  expect_equal(values$value_text, c("3.1.1 Standard A", "Standard B", NA_character_))
+  expect_equal(values$value_annotation, c(NA_character_, NA_character_, "Standard C"))
 })
 
 test_that("read_items_profiles uses vocabulary-specific texts for multiple choices", {

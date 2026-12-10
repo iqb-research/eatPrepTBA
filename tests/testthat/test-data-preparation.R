@@ -64,27 +64,19 @@ test_that("add_coding_scheme can add prepared unit code nests", {
 })
 
 test_that("add_metadata joins item and unit profile labels and preserves attributes", {
-  testthat::local_mocked_bindings(
-    get_metadata_profile = function(url) {
-      if (identical(url, "item-profile")) {
-        tibble::tibble(
-          profile_name = "Difficulty",
-          profile_label = "Difficulty",
-          profile_type = "select",
-          multiple = FALSE,
-          data = list(tibble::tibble(value_id = "D1", value_label = factor("Easy")))
-        )
-      } else {
-        tibble::tibble(
-          profile_name = "Topic",
-          profile_label = "Topic",
-          profile_type = "select",
-          multiple = FALSE,
-          data = list(tibble::tibble(value_id = "T1", value_label = factor("Algebra")))
-        )
-      }
-    },
-    .package = "eatPrepTBA"
+  definitions <- list(
+    `item-profile` = tibble::tibble(
+      profile_entry_id = "difficulty", profile_name = "Difficulty", profile_label = "Difficulty",
+      profile_type = "vocabulary", multiple = FALSE, vocabulary_url = "https://example.test/difficulty"
+    ),
+    `unit-profile` = tibble::tibble(
+      profile_entry_id = "topic", profile_name = "Topic", profile_label = "Topic",
+      profile_type = "vocabulary", multiple = FALSE, vocabulary_url = "https://example.test/topic"
+    )
+  )
+  vocabularies <- list(
+    `https://example.test/difficulty` = tibble::tibble(id = "D1", label = "Easy", notations = list(character())),
+    `https://example.test/topic` = tibble::tibble(id = "T1", label = "Algebra", notations = list(character()))
   )
 
   units <- tibble::tibble(
@@ -101,6 +93,7 @@ test_that("add_metadata joins item and unit profile labels and preserves attribu
     unit_md_profile = "unit-profile"
   )
   attr(units, "custom_attr") <- "kept"
+  attr(units, "metadata_snapshot") <- new_metadata_snapshot(definitions, vocabularies)
 
   out <- add_metadata(units)
 
