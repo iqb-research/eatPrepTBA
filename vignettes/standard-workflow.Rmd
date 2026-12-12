@@ -117,10 +117,12 @@ design <- get_design(testcenter, units = units, mode = "run-hot-restart")
 
 Der Modus muss dem Eintrag in den Testpersonen-XMLs entsprechen. Der Fallback
 liest `interactionParameters$variableId`, die IDs aus `variableInfo` sowie
-explizite Auswahl- und Ergebnisvariablen aus `closingMetaButtons`. Implizite
-Standard-IDs des Players werden nicht abgeleitet; die benötigten Variablen
-müssen in der Definition ausdrücklich benannt sein. `metadata = FALSE`
-schaltet die Variablenliste nicht ab.
+explizite Auswahl- und Ergebnisvariablen aus `closingMetaButtons`. Bei
+auswählbaren Buttons in `BUTTONS`- und `IMAGE_ONLY`-Units gilt die Standard-ID
+`BUTTONS`, wenn die Antwort-ID fehlt oder leer ist. Ein `repeatButton` benötigt
+dafür mindestens eine Option (`numberOfOptions`). Reine Anzeige-Units bleiben
+im Unit-Design (`units = NULL`) enthalten.
+`metadata = FALSE` schaltet die Variablenliste nicht ab.
 
 Die folgenden Schritte zeigen den Weg **mit** Kodierschemata; die entpackten
 Daten sind dafür kein direkter Ersatz. Insbesondere setzt die spätere
@@ -146,7 +148,7 @@ ergänzt. Fehlt einer Unit das Kodierschema oder enthält es keine
 Variableneinträge, verwendet `get_design()` stattdessen deren
 `unit_variables$variable_id`. Das gilt auch für Testhefte mit einer Mischung
 aus Units mit und ohne Kodierschema. Bei fehlenden Metadaten-IDs kann eine
-mitgeladene StarS-Unitdefinition die expliziten IDs liefern (siehe oben).
+mitgeladene StarS-Unitdefinition die Antwort-IDs liefern (siehe oben).
 Vorhandene Schemata bestimmen weiterhin
 die abgeleiteten und ausgeschlossenen Variablen; bereits vorbereitete
 `unit_codes` werden berücksichtigt, solange `overwrite = FALSE` bleibt.
