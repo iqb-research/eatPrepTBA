@@ -1,4 +1,4 @@
-# Send IDs in workspace list order. Studio can return a different booklet order.
+# unit_keys selects units across workspaces. It does not specify a test design.
 studio_export_selection <- function(workspace, unit_keys, xml = FALSE) {
   checkmate::assert_character(unit_keys, null.ok = TRUE, any.missing = FALSE,
                               min.len = 1, min.chars = 1)
@@ -69,8 +69,14 @@ studio_check_zip <- function(path, keys, booklet) {
   Encoding(names_utf8) <- "UTF-8"
   expected <- paste0(keys, ".xml")
   files <- which(endsWith(names_utf8, ".xml"))
-  if (!all(expected %in% names_utf8) || anyDuplicated(names_utf8[files])) {
-    cli::cli_abort("The downloaded ZIP does not contain the expected XML files.")
+  missing_files <- setdiff(expected, names_utf8)
+  if (length(missing_files)) {
+    cli::cli_abort("The downloaded ZIP is missing unit files {.val {missing_files}}.")
+  }
+  xml_files <- names_utf8[files]
+  if (anyDuplicated(xml_files)) {
+    duplicate_files <- unique(xml_files[duplicated(xml_files)])
+    cli::cli_abort("The downloaded ZIP contains duplicate XML files {.val {duplicate_files}}.")
   }
   # Read only one XML entry at a time. Players, definitions and resource
   # packages can be large and never need to be unpacked to check the IDs.
@@ -90,17 +96,41 @@ studio_check_zip <- function(path, keys, booklet) {
     } else if (root == "Unit") {
       cli::cli_abort("The downloaded ZIP contains an unexpected unit {.file {entries[i]}}.")
     } else if (booklet && root == "Booklet") {
-      booklet_ids <- xml2::xml_attr(xml2::xml_find_all(doc, "/Booklet/Units/Unit"), "id")
-      if (length(booklet_ids) != length(keys) || anyDuplicated(booklet_ids) ||
-          !setequal(booklet_ids, keys)) {
-        cli::cli_abort("The downloaded booklet must contain each selected unit exactly once and no other units.")
-      }
+      booklet_ids <- xml2::xml_attr(xml2::xml_find_all(doc, "/Booklet/Units//Unit"), "id")
     }
   }
   if (booklet && (sum(roots == "Booklet") != 1L || sum(roots == "Testtakers") != 1L)) {
-    cli::cli_abort("The ZIP must contain a booklet and testtakers XML.")
+    cli::cli_abort("Testcenter logins were requested. The ZIP must contain one booklet XML and one testtakers XML.")
   }
   invisible(booklet_ids)
+}
+
+# Check only the references in Studio's optional booklet, after the unit files
+# have been saved. A workspace listing cannot tell us the intended test order.
+warn_studio_booklet <- function(ids, keys, ws_id, path) {
+  unnamed <- is.na(ids) | !nzchar(trimws(ids))
+  ids <- ids[!unnamed]
+  missing <- setdiff(keys, ids)
+  unexpected <- setdiff(ids, keys)
+  duplicates <- unique(ids[duplicated(ids)])
+  unidentified <- sum(unnamed)
+  if (!length(missing) && !length(unexpected) && !length(duplicates) && !unidentified) {
+    return(invisible(NULL))
+  }
+
+  cli::cli_warn(
+    c(
+      "Check the Studio booklet for workspace {ws_id} before using it in Testcenter.",
+      if (length(missing)) c("x" = "The booklet omits {.val {missing}}."),
+      if (length(unexpected)) c("x" = "The booklet refers to {.val {unexpected}} outside your selection."),
+      if (length(duplicates)) c("x" = "The booklet lists {.val {duplicates}} more than once."),
+      if (unidentified) c("x" = "{unidentified} booklet entr{?y/ies} without a unit ID."),
+      "i" = "All selected unit files are available in {.file {path}}. You can use them with your own booklets."
+    ),
+    class = "eatPrepTBA_studio_booklet_problem", ws_id = ws_id, path = path,
+    missing = missing, unexpected = unexpected, duplicates = duplicates,
+    unidentified = unidentified
+  )
 }
 
 # Keep all renames on one volume. A target open in another application may

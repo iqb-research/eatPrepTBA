@@ -95,7 +95,31 @@ test_that("migration diagnostics run once before filtering and XML checks apply 
   expect_length(warnings, 3L)
 })
 
-test_that("verified ZIPs replace prior exports, with IDs in the order sent to Studio", {
+test_that("a regular download needs only unit files, even when a booklet label is set", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  keys <- c("U1", "U2")
+  testthat::local_mocked_bindings(
+    list_units = function(workspace) list(studio_export_listing(keys)),
+    .package = "eatPrepTBA"
+  )
+  testthat::local_mocked_bindings(req_perform = function(req, path, ...) {
+    settings <- jsonlite::fromJSON(req$query$settings)
+    expect_equal(c(settings$addTestTakersHot, settings$addTestTakersMonitor,
+                   settings$addTestTakersReview), c(0, 0, 0))
+    studio_zip_fixture(path, keys, booklet = optional)
+    httr2::response(status_code = 200L)
+  }, .package = "httr2")
+  # A booklet that Studio includes unasked must not affect a unit-only download.
+  for (optional in list(NULL, "OTHER")) {
+    expect_no_warning(result <- download_units(fake_studio_workspace(), dir,
+                                               booklet_label = "Test"))
+    expect_identical(result$status, "downloaded")
+  }
+})
+
+test_that("verified ZIPs replace prior exports using the selected unit IDs", {
   dir <- tempfile()
   dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE))
@@ -117,7 +141,7 @@ test_that("verified ZIPs replace prior exports, with IDs in the order sent to St
   expect_true("U1.xml" %in% utils::unzip(dest, list = TRUE)$Name)
 })
 
-test_that("a different booklet order never blocks this or subsequent downloads", {
+test_that("a different booklet order is preserved without any diagnostic", {
   dir <- tempfile()
   dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE))
@@ -136,23 +160,56 @@ test_that("a different booklet order never blocks this or subsequent downloads",
     ws <- fake_studio_workspace(fake_studio_login(app_version = version))
     dest <- file.path(dir, "1.zip")
     writeLines("old", dest)
-    notices <- list()
-    result <- withCallingHandlers(
-      download_units(ws, dir, add_testtakers_hot = 1),
-      eatPrepTBA_booklet_order = function(cnd) {
-        notices[[length(notices) + 1L]] <<- cnd
-        invokeRestart("muffleMessage")
-      }
+    expect_no_message(
+      result <- download_units(ws, dir, add_testtakers_hot = 1),
+      message = "different order|booklet for workspace"
     )
     expect_identical(result$status, c("downloaded", "downloaded"))
     expect_true(all(file.exists(result$path)))
-    expect_length(notices, 1L)
-    expect_match(conditionMessage(notices[[1L]]), "workspace 1")
-    expect_identical(notices[[1L]]$sent, keys)
-    expect_identical(notices[[1L]]$actual, rev(keys))
     doc <- xml2::read_xml(unz(dest, "booklet1.xml"), options = "NONET")
     ids <- xml2::xml_attr(xml2::xml_find_all(doc, "/Booklet/Units/Unit"), "id")
     expect_identical(ids, rev(keys))
+  }
+})
+
+test_that("bad references in a Studio booklet warn after saving and allow the next download", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  keys <- c("U1", "U2")
+  listing <- lapply(1:2, function(id) studio_export_listing(keys, id))
+  testthat::local_mocked_bindings(list_units = function(workspace) listing, .package = "eatPrepTBA")
+  testthat::local_mocked_bindings(req_perform = function(req, path, ...) {
+    ids <- if ("1" %in% req$endpoint) refs else keys
+    studio_zip_fixture(path, keys, booklet = ids)
+    httr2::response(status_code = 200L)
+  }, .package = "httr2")
+  ws <- fake_studio_workspace(fake_studio_login(app_version = "24.0.0"))
+  for (refs in list("U1", c(keys, "U3"), c(keys, "U1"), c("U1", "U1", "U3", ""))) {
+    notices <- list()
+    result <- withCallingHandlers(
+      download_units(ws, dir, add_testtakers_review = 1),
+      eatPrepTBA_studio_booklet_problem = function(w) {
+        expect_true(file.exists(w$path))
+        notices[[length(notices) + 1L]] <<- w
+        invokeRestart("muffleWarning")
+      }
+    )
+    expect_identical(result$status, c("downloaded", "downloaded"))
+    expect_length(notices, 1L)
+    w <- notices[[1L]]
+    expect_equal(w$ws_id, 1)
+    expect_identical(w$missing, setdiff(keys, refs))
+    expect_identical(w$unexpected, setdiff(refs, c(keys, "")))
+    expect_identical(w$duplicates, unique(refs[duplicated(refs)]))
+    expect_equal(w$unidentified, sum(refs == ""))
+    expect_match(conditionMessage(w), "workspace 1")
+    for (key in c(w$missing, w$unexpected, w$duplicates)) {
+      expect_match(conditionMessage(w), key)
+    }
+    expect_true(all(paste0(keys, ".xml") %in% utils::unzip(result$path[1], list = TRUE)$Name))
+    doc <- xml2::read_xml(unz(result$path[1], "booklet1.xml"), options = "NONET")
+    expect_identical(xml2::xml_attr(xml2::xml_find_all(doc, "/Booklet/Units/Unit"), "id"), refs)
   }
 })
 
@@ -187,22 +244,23 @@ test_that("failed or inconsistent downloads preserve existing files and report p
       switch(kind,
              http = { writeLines("failed", path); stop("HTTP 403") },
              broken = writeLines("invalid zip", path),
-             missing = studio_zip_fixture(path, "U1", booklet = keys),
+             missing = studio_zip_fixture(path, "U1", booklet = "U1"),
              changed = studio_zip_fixture(path, keys, ids = c("U1", "U3"), booklet = keys),
-             omitted = studio_zip_fixture(path, keys, booklet = "U1"),
-             extra = studio_zip_fixture(path, keys, booklet = c(keys, "U3")),
-             duplicate = studio_zip_fixture(path, keys, booklet = c("U1", "U1")),
-             different = studio_zip_fixture(path, keys, booklet = c("U1", "U3")))
+             extra = studio_zip_fixture(path, c(keys, "U3"), booklet = keys),
+             incomplete = studio_zip_fixture(path, keys))
     }
     httr2::response(status_code = if (kind == "partial" && "2" %in% req$endpoint) 206L else 200L)
   }, .package = "httr2")
   ws <- fake_studio_workspace(fake_studio_login(app_version = "24.0.0"))
-  for (kind in c("http", "partial", "broken", "missing", "changed",
-                 "omitted", "extra", "duplicate", "different")) {
+  for (kind in c("http", "partial", "broken", "missing", "changed", "extra", "incomplete")) {
     err <- tryCatch(download_units(ws, dir, add_testtakers_hot = 1),
                     error = identity)
     expect_s3_class(err, "eatPrepTBA_unit_download_error")
     if (kind == "partial") expect_match(conditionMessage(err$parent), "206")
+    if (kind == "missing") expect_match(conditionMessage(err$parent), "U2.xml", fixed = TRUE)
+    if (kind == "changed") expect_match(conditionMessage(err$parent), "U2")
+    if (kind == "extra") expect_match(conditionMessage(err$parent), "U3.xml", fixed = TRUE)
+    if (kind == "incomplete") expect_match(conditionMessage(err$parent), "testtakers XML")
     expect_equal(err$results$status, c("downloaded", "failed", "pending"))
     expect_equal(readLines(dest), "old")
     expect_equal(list.files(dir, all.files = TRUE, no.. = TRUE), c("1.zip", "2.zip"))
