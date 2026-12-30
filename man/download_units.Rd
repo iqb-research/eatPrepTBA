@@ -46,7 +46,8 @@ Studio Lite 18.0 uses this top-level download setting for \code{Booklet/Metadata
 }
 \value{
 Invisibly, a tibble with \code{ws_id}, \code{path} and \code{status} for each ZIP.
-A download or verification failure stops the export. The error
+\code{downloaded} means the file was saved. A transfer or file replacement
+failure stops the export. The error
 \code{eatPrepTBA_unit_download_error} includes the original error in \code{parent}
 and the table in \code{results} with statuses \code{downloaded}, \code{failed} or \code{pending}.
 }
@@ -72,21 +73,10 @@ use your test design to determine the order of the units. Use the same
 \code{unit_key} in your design as in Studio. The order of files in the ZIP and
 the optional Studio booklet have no effect on these functions.
 
-\strong{If you request logins}, the download must include both the booklet
-and the login file. The function checks which units Studio listed in the
-booklet. It accepts any order. If the booklet omits a unit, refers to an
-extra unit, repeats a key or has an entry without an ID, the ZIP is saved
-unchanged. You can use the unit files. Check the generated booklet before
-using it in Testcenter.
-
-For example, if the ZIP contains both \code{U1.xml} and \code{U2.xml} but the booklet
-lists only \code{U1}, a warning names \code{U2}. The warning has class
-\code{eatPrepTBA_studio_booklet_problem} and includes \code{ws_id}, \code{path}, the keys
-in \code{missing}, \code{unexpected} and \code{duplicates}, and the number of entries
-without an ID in \code{unidentified}. Other workspaces can still be downloaded.
-
-If \code{U2.xml} itself is missing or contains the wrong unit ID, the download
-fails. A failed download leaves the existing ZIP for that workspace intact.
+\strong{Saving the download.} The function saves the response exactly as
+Studio sends it, without opening the ZIP or checking its contents.
+A successful transfer replaces the previous ZIP for that workspace.
+If the HTTP request fails, the previous file stays in place.
 }
 \examples{
 \dontrun{
@@ -104,7 +94,6 @@ review_dir <- tempfile()
 dir.create(review_dir)
 review <- download_units(ws, path = review_dir, unit_keys = c("U1", "U2"),
                          add_testtakers_review = 1)
-booklet <- xml2::read_xml(unz(review$path[1], "booklet1.xml"), options = "NONET")
-read_booklet(booklet)$unit_key
+review$path
 }
 }

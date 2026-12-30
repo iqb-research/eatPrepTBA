@@ -38,24 +38,14 @@
 #' `unit_key` in your design as in Studio. The order of files in the ZIP and
 #' the optional Studio booklet have no effect on these functions.
 #'
-#' **If you request logins**, the download must include both the booklet
-#' and the login file. The function checks which units Studio listed in the
-#' booklet. It accepts any order. If the booklet omits a unit, refers to an
-#' extra unit, repeats a key or has an entry without an ID, the ZIP is saved
-#' unchanged. You can use the unit files. Check the generated booklet before
-#' using it in Testcenter.
-#'
-#' For example, if the ZIP contains both `U1.xml` and `U2.xml` but the booklet
-#' lists only `U1`, a warning names `U2`. The warning has class
-#' `eatPrepTBA_studio_booklet_problem` and includes `ws_id`, `path`, the keys
-#' in `missing`, `unexpected` and `duplicates`, and the number of entries
-#' without an ID in `unidentified`. Other workspaces can still be downloaded.
-#'
-#' If `U2.xml` itself is missing or contains the wrong unit ID, the download
-#' fails. A failed download leaves the existing ZIP for that workspace intact.
+#' **Saving the download.** The function saves the response exactly as
+#' Studio sends it, without opening the ZIP or checking its contents.
+#' A successful transfer replaces the previous ZIP for that workspace.
+#' If the HTTP request fails, the previous file stays in place.
 #'
 #' @return Invisibly, a tibble with `ws_id`, `path` and `status` for each ZIP.
-#'   A download or verification failure stops the export. The error
+#'   `downloaded` means the file was saved. A transfer or file replacement
+#'   failure stops the export. The error
 #'   `eatPrepTBA_unit_download_error` includes the original error in `parent`
 #'   and the table in `results` with statuses `downloaded`, `failed` or `pending`.
 #'
@@ -75,8 +65,7 @@
 #' dir.create(review_dir)
 #' review <- download_units(ws, path = review_dir, unit_keys = c("U1", "U2"),
 #'                          add_testtakers_review = 1)
-#' booklet <- xml2::read_xml(unz(review$path[1], "booklet1.xml"), options = "NONET")
-#' read_booklet(booklet)$unit_key
+#' review$path
 #' }
 #' @export
 #'
@@ -110,7 +99,6 @@ setMethod("download_units",
                    booklet_settings = list()) {
             base_req <- workspace@login@base_req
             selected <- studio_export_selection(workspace, unit_keys, xml = TRUE)
-            booklet <- add_testtakers_hot + add_testtakers_monitor + add_testtakers_review > 0
             results <- tibble::tibble(
               ws_id = purrr::map_int(selected, "ws_id"),
               path = file.path(path, paste0(ws_id, ".zip")),
@@ -129,12 +117,12 @@ setMethod("download_units",
               )
               settings$bookletLabel <- booklet_label
               dest <- results$path[i]
-              booklet_ids <- tryCatch({
+              tryCatch({
                 req <- base_req(
                   method = "GET", endpoint = c("workspaces", ws$ws_id),
                   query = list(download = TRUE, settings = jsonlite::toJSON(settings, auto_unbox = TRUE))
                 )
-                studio_download_zip(req, dest, ws$keys, booklet)
+                studio_download_zip(req, dest)
               }, error = function(cnd) {
                 results$status[i] <- "failed"
                 cli::cli_abort(
@@ -144,7 +132,6 @@ setMethod("download_units",
               })
               results$status[i] <- "downloaded"
               cli::cli_alert_success("Downloaded units of workspace {ws$ws_id} to {.file {dest}}.")
-              if (booklet) warn_studio_booklet(booklet_ids, ws$keys, ws$ws_id, dest)
             }
             invisible(results)
           })
