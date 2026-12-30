@@ -23,8 +23,10 @@
 #' This function downloads codebooks from the IQB Studio.
 #'
 #' @details
-#' Unit keys are checked across all selected workspaces before exporting. If no
-#' units are available, the function raises an error. A failed download stops
+#' Unit keys are checked across all selected workspaces before exporting.
+#' Missing workspace lists or an empty selection raise an error.
+#' [get_unit_key_report()] explains the warning for possible renamed units.
+#' Codebooks accept keys that the Testcenter XML format rejects. A failed download stops
 #' further exports and retains the original API error.
 #'
 #' Missing-value profiles are configured in Studio. Use the exact profile label
@@ -95,52 +97,7 @@ setMethod("download_codebook",
             }
 
             base_req <- workspace@login@base_req
-            ws_id <- workspace@ws_id
-            ws_label <- workspace@ws_label
-
-            # Prepare units (with or without filter)
-            units <- list_units(workspace)
-
-            if (!is.null(unit_keys)) {
-              available_keys <- unlist(purrr::map(units, function(ws) {
-                purrr::map_chr(ws$units, "unit_key")
-              }), use.names = FALSE)
-              unknown_keys <- setdiff(unit_keys, available_keys)
-              if (length(unknown_keys)) {
-                cli::cli_abort(c(
-                  "Unknown {.arg unit_keys} in the selected Studio workspace(s): {.val {unknown_keys}}.",
-                  "i" = "Use the exact unit keys (short names) returned by {.fn list_units}, including case; do not use unit IDs or labels."
-                ))
-              }
-              units <-
-                units %>%
-                purrr::map(
-                  function(ws) {
-                    ws$units <-
-                      ws$units %>%
-                      purrr::keep(function(x) x$unit_key %in% unit_keys)
-
-                    return(ws)
-                  }
-                )
-            }
-
-            unit_ids <-
-              units %>%
-              purrr::discard(function(ws) length(ws$units) == 0) %>%
-              purrr::map(
-                function(ws) {
-                  ws$units <-
-                    ws$units %>%
-                    purrr::map_int("unit_id")
-
-                  return(ws)
-                }
-              )
-
-            if (!length(unit_ids)) {
-              cli::cli_abort("No units are available for codebook export in the selected Studio workspace(s). Check {.fn list_units} and any preceding API error messages.")
-            }
+            unit_ids <- studio_export_selection(workspace, unit_keys)
 
             # Normalize query params
             run_req <- function(ws) {

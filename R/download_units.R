@@ -2,7 +2,8 @@
 #'
 #' @param workspace [WorkspaceStudio-class]. Workspace information necessary to download files via the API.
 #' @param path Character. Path for the zip files of the workspaces to be downloaded.
-#' @param unit_keys Character. Keys (short names) of the units in the workspace that should be downloaded. If set to `NULL` (default), all units in the workspace will be downloaded.
+#' @param unit_keys Character. Exact, case-sensitive short names from [list_units()].
+#'   Use `NULL` (default) for all units in the selected workspaces.
 #' @param add_players Logical. Should the resepective Aspect Player(s) of the selected units be added? Defaults to `TRUE`.
 #' @param add_testtakers_review Numeric. Number of Testcenter review logins (`run-review`). Defaults to `0`.
 #' @param add_testtakers_monitor Numeric. Number of Testcenter monitor logins (`monitor-group`). Defaults to `0`.
@@ -18,7 +19,21 @@
 #' writes the generated testtakers file as `<booklet-id>_testtaker.xml`, e.g.
 #' `booklet1_testtaker.xml` for the default booklet id.
 #'
-#' @return NULL
+#' @details
+#' Before downloading any ZIP, all workspace lists must be available, all
+#' requested keys must be present in at least one selected workspace and each
+#' selected key must be a valid XML ID. [get_unit_key_report()] explains the
+#' warning for keys that Studio may have renamed.
+#'
+#' The download replaces `<workspace-id>.zip` only after verifying the unit
+#' XML files and IDs. For Studio 24 and later the generated booklet must
+#' follow the order sent to Studio, which follows [list_units()] within each
+#' workspace. Earlier versions may return the same units in a different order.
+#'
+#' @return Invisibly, a tibble with `ws_id`, `path` and `status` for each ZIP.
+#'   A download or verification failure stops the export. The error
+#'   `eatPrepTBA_unit_download_error` includes the original error in `parent`
+#'   and the table in `results` with statuses `downloaded`, `failed` or `pending`.
 #' @export
 #'
 #' @aliases
@@ -50,81 +65,43 @@ setMethod("download_units",
                    booklet_label = NULL,
                    booklet_settings = list()) {
             base_req <- workspace@login@base_req
-            ws_id <- workspace@ws_id
-            ws_label <- workspace@ws_label
-
-            # Prepare units (with or without filter)
-            units <- list_units(workspace)
-
-            # TODO: Add mechanism to detect units that are not in the workspace
-            if (!is.null(unit_keys)) {
-              units <-
-                units %>%
-                purrr::map(
-                  function(ws) {
-                    ws$units <-
-                      ws$units %>%
-                      purrr::keep(function(x) x$unit_key %in% unit_keys)
-
-                    return(ws)
-                  }
-                )
-            }
-
-            unit_ids <-
-              units %>%
-              purrr::discard(function(ws) length(ws$units) == 0) %>%
-              purrr::map(
-                function(ws) {
-                  ws$units <-
-                    ws$units %>%
-                    purrr::map_int("unit_id")
-
-                  return(ws)
-                }
+            selected <- studio_export_selection(workspace, unit_keys, xml = TRUE)
+            booklet <- add_testtakers_hot + add_testtakers_monitor + add_testtakers_review > 0
+            version <- numeric_version(sub("[-+].*$", "", workspace@login@app_version), strict = FALSE)
+            ordered <- isTRUE(version >= "24.0.0")
+            results <- tibble::tibble(
+              ws_id = purrr::map_int(selected, "ws_id"),
+              path = file.path(path, paste0(ws_id, ".zip")),
+              status = "pending"
+            )
+            for (i in seq_along(selected)) {
+              ws <- selected[[i]]
+              settings <- list(
+                unitIdList = as.list(ws$units),
+                addPlayers = add_players,
+                addTestTakersReview = add_testtakers_review,
+                addTestTakersMonitor = add_testtakers_monitor,
+                addTestTakersHot = add_testtakers_hot,
+                passwordLess = password_less,
+                bookletSettings = booklet_settings
               )
-
-            # TODO: Keep in mind as this might become a body string in the future!
-
-            run_req <- function(ws) {
-              settings <-
-                list(
-                  unitIdList = as.list(ws$units),
-                  addPlayers = add_players,
-                  addTestTakersReview = add_testtakers_review,
-                  addTestTakersMonitor = add_testtakers_monitor,
-                  addTestTakersHot = add_testtakers_hot,
-                  passwordLess = password_less,
-                  bookletSettings = booklet_settings)
-
-              if (!is.null(booklet_label)) {
-                settings$bookletLabel <- booklet_label
-              }
-
-              settings <- jsonlite::toJSON(settings, auto_unbox = TRUE)
-
-              final_path <- stringr::str_glue("{path}/{ws$ws_id}.zip")
-
-              req <- function() {
-                base_req(method = "GET",
-                         endpoint = c(
-                           "workspaces",
-                           ws$ws_id),
-                         query = list(download = TRUE, settings = settings)) %>%
-                  httr2::req_perform(path = final_path)
-
-                cli::cli_alert_success("Units of workspace {.ws-id {ws$ws_id}}:
-                {.ws-label {ws$ws_label}} were successfully downloaded to {.file {final_path}}", wrap = TRUE)
-              }
-
-              return(req)
+              settings$bookletLabel <- booklet_label
+              dest <- results$path[i]
+              tryCatch({
+                req <- base_req(
+                  method = "GET", endpoint = c("workspaces", ws$ws_id),
+                  query = list(download = TRUE, settings = jsonlite::toJSON(settings, auto_unbox = TRUE))
+                )
+                studio_download_zip(req, dest, ws$keys, booklet, ordered)
+              }, error = function(cnd) {
+                results$status[i] <- "failed"
+                cli::cli_abort(
+                  "Units of workspace {ws$ws_id} could not be downloaded to {.file {dest}}.",
+                  class = "eatPrepTBA_unit_download_error", results = results, parent = cnd
+                )
+              })
+              results$status[i] <- "downloaded"
+              cli::cli_alert_success("Downloaded units of workspace {ws$ws_id} to {.file {dest}}.")
             }
-
-            unit_ids %>%
-              purrr::map(
-                function(ws) {
-                  run_safe(run_req(ws),
-                           error_message = "Units could not be downloaded.")
-                })
-
+            invisible(results)
           })

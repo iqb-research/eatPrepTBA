@@ -755,6 +755,9 @@ test_that("download and upload wrappers delegate to safe API calls", {
     list_units = function(workspace) {
       list(list(ws_id = 1, ws_label = "Workspace 1", units = list(list(unit_id = 10, unit_key = "U1"))))
     },
+    studio_download_zip = function(req, dest, keys, booklet, ordered) {
+      performed[[length(performed) + 1L]] <<- req
+    },
     run_safe = function(req, error_message = NULL, default = NULL) {
       req()
       "ok"
