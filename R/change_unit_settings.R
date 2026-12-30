@@ -1,29 +1,132 @@
-#' Change unit settings
+#' Change the short name, title or settings of one Studio unit
 #'
 #' @description
-#' This function updates the Studio metadata, i.e., versions for player, editor, or schemer, and the groups and the states of a single unit. To change multiple units, use [change_units_settings()]. Please note that invalid inputs will result in a default version (e.g., the newest one in case of `editor`, `player`, or `schemer`) or be ignored (in case of group_name or `state`).
+#' Use this internal function to change one unit in IQB Studio. You can give
+#' the unit a new short name, change the title or description, select the
+#' player, editor or schemer version, move the unit to another group, or
+#' change its workflow state. You can change several of these properties
+#' in one call.
+#'
+#' **The function saves your changes directly in Studio.** For example,
+#' specifying only `unit_name = "Fractions"` changes the title displayed in
+#' Studio. The short name, description, module versions, group and state
+#' remain as they were. To see the new title in R, call [get_units()] again.
+#'
+#' If you only need to change module versions, groups or states, you can use
+#' the public function [change_units_settings()] for one unit or several.
+#' Its `unit_ids` argument accepts a single ID as well.
+#'
+#' @inheritParams change_units_settings
+#' @param unit_id The positive whole number that identifies the unit in
+#'   Studio. Find it in the `unit_id` column of [get_units()]. Use this ID
+#'   even if you want to change the unit's short name.
+#' @param unit_key The new short name (German *Kurzname*), for example
+#'   `"MA_123"`. Use 3 to 20 characters consisting of letters `A` to `Z`
+#'   or `a` to `z`, digits or underscores. Spaces and parentheses are not
+#'   accepted. Leave this argument out to keep the current short name.
+#' @param unit_name The new title, for example `"Comparing fractions"`.
+#'   You will find the title in the `unit_label` column of
+#'   [get_units()]. A title can contain spaces.
+#' @param description The new description or notes for the unit. This text
+#'   replaces the previous description. Leave it out to keep existing notes.
 #'
 #' @details
-#' From Studio Lite 21, changing a unit key to one already used in the workspace
-#' (ignoring case) rejects the entire settings request with HTTP 409. In this case,
-#' this function raises an error of class `eatPrepTBA_unit_key_conflict`; none of
-#' the settings submitted in that request were changed. The error includes
-#' `unit_id`, `unit_key`, and `ws_id` fields and the original HTTP error as its
-#' `parent`. Studio validates the key, so an unchanged key remains editable even
-#' if duplicate keys already exist in the workspace.
+#' Supply at least one setting. Leaving an argument at `NULL` keeps its
+#' current value. For example, `group_name = NULL` leaves the group alone,
+#' whereas `group_name = ""` removes the unit from its group.
 #'
-#' @param workspace [WorkspaceStudio-class]. Workspace information necessary to retrieve unit information and resources from the API.
-#' @param unit_id Integer. Unit ID to be changed.
-#' @param unit_key Character. New unit key. Please note that this has to be between 3 and 20 characters, whereas only capital and small letters of a-z, digits of 0-9, and underscores _ are allowed.
-#' @param unit_name Character. New unit name.
-#' @param description Character. New unit description / notes.
-#' @param player Character. New minor player version, format `"A.B"` (A = major version, B = minor version). E.g., 2.10 (major release 2, minor version 10). Patch version will be omitted (`"A.B.C"` becomes `"A.B"`, e.g., `"2.10.4"` becomes `"2.10"`).
-#' @param editor Character. New minor editor version. Patch version will be omitted.
-#' @param schemer Character. New minor schemer version. Patch version will be omitted.
-#' @param group_name Character. New group name.
-#' @param state Numeric or character. New state id (when numeric) or label (when character).
+#' Use quotes for version numbers. In R, `2.10` is the same number as `2.1`,
+#' whereas `"2.10"` preserves the intended version. For the player, editor
+#' and schemer, only the first two parts of the version are sent to Studio.
+#' For example, `player = "2.10.4"` requests `"2.10"`. Choose a version
+#' available in your Studio installation.
 #'
-#' @return NULL
+#' The function checks your input before saving. For example, an invalid
+#' short name, a version supplied as a number, an unknown group or a state
+#' label that matches several states stops the entire request. If you also
+#' supplied a new title, the title stays unchanged.
+#'
+#' @section When to change the title or the short name:
+#' Suppose the row from [get_units()] shows `unit_id = 101`,
+#' `unit_key = "MA_123"` and `unit_label = "Fractions"`. To correct the
+#' title, pass `unit_id = 101` and `unit_name = "Comparing fractions"`.
+#' The short name in `unit_key` will still be `"MA_123"`.
+#'
+#' Changing `unit_key` affects how the unit is matched to Testcenter data.
+#' Previously exported booklets and responses keep the old key. Before
+#' renaming a unit, check which key was used in the assessment. If Studio
+#' has added a suffix such as `(a)`, use [get_unit_key_report()] to inspect
+#' the affected units before deciding which one should receive the old key.
+#'
+#' From Studio Lite 21, a new key that another unit already uses in the
+#' workspace causes a conflict (HTTP 409). Changing only the letter case
+#' of the other unit's key will still cause a conflict. Studio rejects all
+#' settings sent with the conflicting key. Keeping the current key is possible
+#' when editing other settings. The `eatPrepTBA_unit_key_conflict`
+#' error contains `ws_id`, `unit_id`, the requested `unit_key` and the
+#' original HTTP error in `parent`.
+#'
+#' @section What happens if a unit is being edited?:
+#' On Studio versions with edit locks, the function locks the unit while
+#' saving and then tries to release the lock, even if saving fails. A lock
+#' that your R session already held stays in place. Avoid editing the same
+#' unit concurrently through the same R session.
+#'
+#' If another session holds the unit, Studio refuses the change (HTTP 423).
+#' Your own browser can hold such a lock, even when you use the same account
+#' in R. Finish editing in that session and release the unit before retrying.
+#'
+#' @section How to check what happened after an error:
+#' The second example catches an `eatPrepTBA_unit_settings_error` and prints
+#' its one-row table, `e$results`. Read `result` and `release` separately.
+#' For example, `result = "saved"`
+#' and `release = "failed"` means Studio saved your change but the lock may
+#' still be in place. Check the lock and use [logout_studio()] once you have
+#' finished working with the session. Repeating the change will not resolve
+#' a lock problem.
+#'
+#' If `result` is `"uncertain"`, check the values in Studio before trying
+#' again. After an uncertain save, `matches` tells you whether a fresh read
+#' showed the requested values. `NA` means no comparison was available.
+#' The `step`, `status` and `message` columns help identify the cause.
+#'
+#' @return On success, the HTTP response from Studio for the change.
+#'   To inspect the updated properties, retrieve the unit with [get_units()].
+#'
+#' @examples
+#' \dontrun{
+#' # Use a test workspace and a unit that you are allowed to edit.
+#' # Replace 123 and 101 with your workspace ID and unit ID.
+#' login <- login_studio(verbose = TRUE)
+#' ws <- access_workspace(login, ws_id = 123)
+#' before <- get_units(ws, metadata = FALSE)
+#' before[, c("unit_id", "unit_key", "unit_label")]
+#'
+#' # Example 1. Change the title and notes. Keep the existing short name.
+#' # The three colons give access to this internal package function.
+#' eatPrepTBA:::change_unit_settings(
+#'   ws, unit_id = 101,
+#'   unit_name = "Comparing fractions",
+#'   description = "Checked the diagrams for the pilot study."
+#' )
+#'
+#' # Read the unit again to compare its short name and title.
+#' after <- get_units(ws, metadata = FALSE)
+#' after[after$unit_id == 101, c("unit_id", "unit_key", "unit_label")]
+#'
+#' # Example 2. Remove only the group assignment. The unit stays in Studio.
+#' # If a request fails, show the result before reporting the error.
+#' tryCatch(
+#'   eatPrepTBA:::change_unit_settings(ws, unit_id = 101, group_name = ""),
+#'   eatPrepTBA_unit_settings_error = function(e) {
+#'     print(e$results, width = Inf)
+#'     stop(e)
+#'   }
+#' )
+#'
+#' # End the session when you are done (Studio 21 or later).
+#' logout_studio(login)
+#' }
 #'
 #' @aliases
 #' change_unit_settings,WorkspaceStudio-method
@@ -45,7 +148,7 @@ setGeneric("change_unit_settings", function(workspace,
 })
 
 
-#' @describeIn change_unit_settings Get unit information and coding scheme in a defined workspace
+#' @describeIn change_unit_settings Update one Studio unit
 setMethod("change_unit_settings",
           signature = signature(workspace = "WorkspaceStudio"),
           function(workspace,
@@ -58,189 +161,52 @@ setMethod("change_unit_settings",
                    schemer = NULL,
                    group_name = NULL,
                    state = NULL) {
-            cli_setting()
-
-            base_req <- workspace@login@base_req
-            ws_id <- workspace@ws_id
-
-            body <-
-              settings(
-                workspace = workspace,
-                unit_id = unit_id,
-                unit_key = unit_key,
-                unit_name = unit_name,
-                description = description,
-                player = player,
-                editor = editor,
-                schemer = schemer,
-                group_name = group_name,
-                state = state
-              )
-
-            key_conflict <- NULL
-            run_req <- function() {
-              tryCatch(
-                base_req(method = "PATCH",
-                         endpoint = c("workspaces", ws_id, "units", unit_id, "properties")) %>%
-                  httr2::req_body_json(data = body, auto_unbox = TRUE) %>%
-                  httr2::req_perform(),
-                httr2_http_409 = function(cnd) {
-                  # Only a submitted key can cause the duplicate-key conflict.
-                  if (is.null(body$key)) stop(cnd)
-                  key_conflict <<- cnd
-                  NULL
-                }
-              )
-            }
-
-            # For the error message
-            message <- glue::glue("Settings could not be changed for unit with
-                                  id {{.unit-id {unit_id}}} {{.url https://www.iqb-studio.de/#/a/{ws_id}/{unit_id}/properties}}.")
-
-            result <- run_safe(run_req,
-                               error_message = message)
-
-            # Raise after run_safe so callers can catch a rejected rename.
-            if (!is.null(key_conflict)) {
-              rlang::abort(
-                paste0("Unit key '", body$key, "' is already in use in workspace ",
-                       ws_id, " (unit ", unit_id, "; HTTP 409). ",
-                       "None of the settings in this request were changed."),
-                class = "eatPrepTBA_unit_key_conflict",
-                unit_id = unit_id,
-                unit_key = body$key,
-                ws_id = ws_id,
-                status = 409L,
-                parent = key_conflict
-              )
-            }
-
-            result
-
+            body <- settings(workspace, unit_id, unit_key, unit_name, description,
+                             player, editor, schemer, group_name, state)
+            studio_change_settings(workspace, unit_id, body)
           })
 
-settings <- function(workspace,
-                     unit_id,
-                     unit_key,
-                     unit_name,
-                     description,
-                     player,
-                     editor,
-                     schemer,
-                     group_name,
-                     state) {
-  # input validation
-  checkmate::assert_class(workspace, "WorkspaceStudio", null.ok = TRUE)
-  checkmate::assert_numeric(unit_id, len = 1)
-  checkmate::assert_character(unit_key, len = 1, null.ok = TRUE)
-  checkmate::assert_character(unit_name, len = 1, null.ok = TRUE)
-  checkmate::assert_character(description, len = 1, null.ok = TRUE)
-  checkmate::assert_character(group_name, len = 1, null.ok = TRUE)
-  if(!is.null(state) && !(is.numeric(state) | is.character(state))) stop(paste0("'state' must be either of type 'character' or 'numeric', not ", typeof(state)))
-
-  set <-
-    list(
-      unit_key = unit_key,
-      unit_name = unit_name,
-      description = description,
-      player = player,
-      editor = editor,
-      schemer = schemer,
-      group_name = group_name,
-      state = state
-    )
-
-  # This approach ensures that no other arguments become valid
-  set_protect <-
-    list(
-      id = unit_id
-    )
-
-  # This pattern ensures that a major.minor or major.minor.patch version is given
-  if (!is.null(set$unit_key)) {
-    n_letters <- stringr::str_count(set$unit_key)
-    if (n_letters >= 3 & n_letters <= 20 & set$unit_key %>% stringr::str_detect("^[A-Za-z0-9_]+$")) {
-      set_protect$key <- set$unit_key
-    } else {
-      cli::cli_alert_warning("{.unit-key unit_key} must be between 3 and 20 characters and only allows for the capital or small letters a-z, digits 0-9, as well as the underscore _", wrap = TRUE)
-    }
+settings <- function(workspace, unit_id, unit_key = NULL, unit_name = NULL,
+                     description = NULL, player = NULL, editor = NULL,
+                     schemer = NULL, group_name = NULL, state = NULL) {
+  checkmate::assert_class(workspace, "WorkspaceStudio")
+  checkmate::assert_integerish(workspace@ws_id, len = 1, lower = 1, any.missing = FALSE)
+  checkmate::assert_integerish(unit_id, len = 1, lower = 1, any.missing = FALSE)
+  checkmate::assert_string(unit_key, pattern = "^[a-zA-Z0-9_]{3,20}$", null.ok = TRUE)
+  checkmate::assert_string(unit_name, null.ok = TRUE)
+  checkmate::assert_string(description, null.ok = TRUE)
+  checkmate::assert_string(group_name, null.ok = TRUE)
+  if (!is.null(state) && !checkmate::test_string(state)) {
+    checkmate::assert_integerish(state, lower = 0, len = 1, any.missing = FALSE)
   }
 
-  if (!is.null(set$unit_name)) {
-    set_protect$name <- set$unit_name
+  module <- function(version, prefix) {
+    if (is.null(version)) return(NULL)
+    checkmate::assert_string(version, pattern = "^[0-9]+[.][0-9]+([.][0-9]+)?$",
+                             .var.name = as.character(substitute(version)))
+    minor <- sub("^([0-9]+[.][0-9]+)[.][0-9]+$", "\\1", version)
+    glue::glue("{prefix}@{minor}")
   }
-
-  if (!is.null(set$description)) {
-    set_protect$description <- set$description
+  body <- purrr::compact(list(
+    id = unit_id, key = unit_key, name = unit_name, description = description,
+    player = module(player, "iqb-player-aspect"),
+    editor = module(editor, "iqb-editor-aspect"),
+    schemer = module(schemer, "iqb-schemer"),
+    groupName = group_name
+  ))
+  if (!is.null(group_name) && nzchar(group_name) && !group_name %in% list_groups(workspace)) {
+    stop("Unknown group_name for this workspace: ", group_name, call. = FALSE)
   }
-
-  # This pattern ensures that a major.minor or major.minor.patch version is given
-  version_pattern <- "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
-  minor_pattern <- "^[0-9]+\\.[0-9]+\\.[0-9]+$"
-  minor_pattern_exclusive <- "^([0-9]+\\.[0-9]+)\\.[0-9]+$"
-
-  # TODO: Could be refactored as the pattern is always the same (only difference
-  # is list location and final string)
-  if (! is.null(set$player) && is.character(set$player) && set$player %>% stringr::str_detect(version_pattern)) {
-    if (set$player %>% stringr::str_detect(minor_pattern)) {
-      set$player <- stringr::str_extract(set$player, minor_pattern_exclusive, group = TRUE)
-    }
-
-    set_protect$player <- glue::glue("iqb-player-aspect@{set$player}")
-  }
-
-  if (! is.null(set$editor) && is.character(set$editor) && set$editor %>% stringr::str_detect(version_pattern)) {
-    if (set$editor %>% stringr::str_detect(minor_pattern)) {
-      set$editor <- stringr::str_extract(set$editor, minor_pattern_exclusive, group = TRUE)
-    }
-
-    set_protect$editor <- glue::glue("iqb-editor-aspect@{set$editor}")
-  }
-
-  if (! is.null(set$schemer) && is.character(set$schemer) && set$schemer %>% stringr::str_detect(version_pattern)) {
-    if (set$schemer %>% stringr::str_detect(minor_pattern)) {
-      set$schemer <- stringr::str_extract(set$schemer, minor_pattern_exclusive, group = TRUE)
-    }
-
-    set_protect$schemer <- glue::glue("iqb-schemer@{set$schemer}")
-  }
-
-  if (!is.null(set$group_name)) {
-    group_names <- c(list_groups(workspace), "")
-
-    if (!set$group_name %in% group_names) {
-      set_protect$groupName <- NULL
-      cli::cli_alert_danger("group_name = {set$group_name} is not a valid group name for this workspace")
-    } else {
-      set_protect$groupName <- set$group_name
-    }
-  }
-
-  if (!is.null(set$state)) {
+  if (!is.null(state)) {
+    checkmate::assert_integerish(workspace@wsg_id, len = 1, lower = 1, any.missing = FALSE)
     states <- get_states(workspace)
-
-    if (is.null(states)) {
-      cli::cli_alert_danger("There are no states defined for this for this workspace")
-    } else {
-      if (is.numeric(set$state)) {
-        if (!set$state %in% states$id) {
-          set_protect$state <- NULL
-          cli::cli_alert_danger("state = {set$state} is not a valid state for this workspace")
-        } else {
-          set_protect$state <- set$state
-        }
-      } else {
-        if (!set$state %in% states$label) {
-          set_protect$state <- NULL
-          cli::cli_alert_danger("state = {set$state} is not a valid state for this workspace")
-        } else {
-          set_protect$state <- states %>% dplyr::filter(label == set$state) %>% dplyr::pull(id)
-        }
-      }
+    values <- if (is.character(state)) states$label else states$id
+    match <- which(values == state)
+    if (length(match) != 1L || is.na(states$id[match])) {
+      stop("Unknown or ambiguous state for this workspace: ", state, call. = FALSE)
     }
+    body$state <- states$id[match]
   }
-
-  return(set_protect)
+  if (length(body) == 1L) stop("Supply at least one setting to change.", call. = FALSE)
+  body
 }
-
-# settings(workspace, id = 1, state = 2)

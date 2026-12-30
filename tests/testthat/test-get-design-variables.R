@@ -118,7 +118,8 @@ test_that("get_design combines schemes and metadata without restoring excluded v
   local_design_testcenter(c("U1", "S1", "OTHER"))
   units <- dplyr::bind_rows(design_unit_with_scheme(), design_unit_without_scheme())
 
-  design <- get_design(fake_testcenter_workspace(), units = units)
+  expect_warning(design <- get_design(fake_testcenter_workspace(), units = units),
+                 "OTHER", class = "eatPrepTBA_unmatched_unit_keys")
 
   expect_equal(nrow(design), 8L)
   expect_equal(design$variable_id[design$unit_key == "U1"],
@@ -134,7 +135,8 @@ test_that("get_design does not fall back when all scheme variables are excluded"
   local_design_testcenter(c("U1", "S1"))
   units <- design_unit_with_scheme(only_excluded = TRUE)
 
-  design <- get_design(fake_testcenter_workspace(), units = units)
+  expect_warning(design <- get_design(fake_testcenter_workspace(), units = units),
+                 "S1", class = "eatPrepTBA_unmatched_unit_keys")
   expect_equal(nrow(design), 0L)
   expect_type(design$variable_id, "character")
 
@@ -162,19 +164,23 @@ test_that("get_design honors cached unit codes and overwrite", {
 
   cached_only <- tibble::tibble(unit_key = "S1",
                               unit_codes = list(tibble::tibble(variable_id = "ONLY")))
-  design <- get_design(fake_testcenter_workspace(), units = cached_only)
+  expect_warning(design <- get_design(fake_testcenter_workspace(), units = cached_only),
+                 "U1", class = "eatPrepTBA_unmatched_unit_keys")
   expect_equal(design$variable_id, rep("ONLY", 2L))
 
   no_scheme <- design_unit_without_scheme()
   no_scheme$unit_codes <- list(tibble::tibble(variable_id = "STORED"))
-  design <- get_design(fake_testcenter_workspace(), units = no_scheme)
+  expect_warning(design <- get_design(fake_testcenter_workspace(), units = no_scheme),
+                 "U1", class = "eatPrepTBA_unmatched_unit_keys")
   expect_equal(design$variable_id, rep("STORED", 2L))
-  design <- get_design(fake_testcenter_workspace(), units = no_scheme, overwrite = TRUE)
+  expect_warning(design <- get_design(fake_testcenter_workspace(), units = no_scheme, overwrite = TRUE),
+                 "U1", class = "eatPrepTBA_unmatched_unit_keys")
   expect_equal(design$variable_id, rep(c("SCORE", "UNOBSERVED"), 2L))
 
   empty_cache <- design_unit_with_scheme()
   empty_cache$unit_codes <- list(tibble::tibble(variable_id = character()))
-  design <- get_design(fake_testcenter_workspace(), units = empty_cache)
+  expect_warning(design <- get_design(fake_testcenter_workspace(), units = empty_cache),
+                 "S1", class = "eatPrepTBA_unmatched_unit_keys")
   expect_equal(nrow(design), 0L)
 })
 
@@ -200,7 +206,10 @@ test_that("get_design handles schema-less units with no declared variables", {
     expect_type(design$variable_id, "character")
   }
 
-  design <- get_design(fake_testcenter_workspace(), units = tibble::tibble(unit_key = character()))
+  expect_warning(
+    design <- get_design(fake_testcenter_workspace(), units = tibble::tibble(unit_key = character())),
+    "S1", class = "eatPrepTBA_unmatched_unit_keys"
+  )
   expect_equal(nrow(design), 0L)
   expect_type(design$variable_id, "character")
 })
@@ -296,7 +305,8 @@ test_that("get_design combines StarS definitions with other variable sources", {
   local_design_testcenter(c("U1", "S1", "METADATA", "OTHER"))
   units <- dplyr::bind_rows(design_unit_with_scheme(), design_stars_unit(),
                             design_unit_without_scheme(key = "METADATA"))
-  design <- get_design(fake_testcenter_workspace(), units = units)
+  expect_warning(design <- get_design(fake_testcenter_workspace(), units = units),
+                 "OTHER", class = "eatPrepTBA_unmatched_unit_keys")
   expect_equal(nrow(design), 10L)
   expect_equal(design$variable_id[design$unit_key == "S1"], rep("interact", 2L))
   expect_false("OTHER" %in% design$unit_key)

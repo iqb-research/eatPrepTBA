@@ -76,8 +76,10 @@ profile is selected. An unknown label raises an error before downloading.}
 This function downloads codebooks from the IQB Studio.
 }
 \details{
-Unit keys are checked across all selected workspaces before exporting. If no
-units are available, the function raises an error. A failed download stops
+Unit keys are checked across all selected workspaces before exporting.
+Missing workspace lists or an empty selection raise an error.
+\code{\link[=get_unit_key_report]{get_unit_key_report()}} explains the warning for possible renamed units.
+Codebooks accept keys that the Testcenter XML format rejects. A failed download stops
 further exports and retains the original API error.
 
 Missing-value profiles are configured in Studio. Use the exact profile label

@@ -47,6 +47,13 @@
 #' A failed metadata lookup can reuse a compatible complete previous snapshot with
 #' a warning. Without one, raw metadata remain available with unresolved status;
 #' [add_metadata()] requires a complete snapshot before producing an export.
+#' @details
+#' Studio reads issue one `eatPrepTBA_possible_unit_renames` warning if any keys
+#' match the suffix pattern of the IQB Studio 24 migration for duplicate keys.
+#' The warning's `report` field contains the same rows as [get_unit_key_report()].
+#' Unit keys are returned unchanged. The original metadata values in this
+#' result reflect what Studio sent, including any labels and annotations
+#' already updated by Studio from its current vocabularies.
 #' @return A tibble.
 #' @export
 #'
@@ -175,6 +182,7 @@ setMethod("get_units",
               units_final <- metadata_project_profiles(units_final, metadata_details)
             }
 
+            warn_studio_unit_keys(units_final)
             return(units_final)
           })
 

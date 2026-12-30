@@ -29,20 +29,15 @@ library(eatPrepTBA)
 ## IQB-Studio Login
 
 To log in to the IQB Studio, use [`login_studio()`](../reference/login_studio.html).
-The example assumes an instance upgraded to Studio `21.0.0`. Use the exact version shown by your Studio instance
-(marked as `app_version` in the screenshot below, for example at
-<https://www.iqb-studio.de>). Workspace IDs below are examples;
-replace them with IDs available to your account.
-The Studio version is not detected automatically; set it explicitly rather than
-relying on the package's older default.
+By default, the function detects the version of your Studio instance.
+Use workspace IDs available to your account in the examples below.
 
 ```{r, eval=FALSE}
-app_version <- "21.0.0"
-login <- login_studio(keyring = TRUE, app_version = app_version)
+login <- login_studio(keyring = TRUE)
 ```
 
-Before your instance is upgraded, keep its current version. A beta instance
-requires its full version, for example `21.0.0-beta.1`. A mismatching version
+If you set `app_version` manually, use the exact version on your login page,
+including any prerelease suffix. A mismatching version
 produces HTTP 521 with a hint to correct `app_version`. After an upgrade, log in
 again and recreate the workspace object so subsequent requests use the new version.
 
@@ -118,6 +113,35 @@ Use `unit_definition = TRUE` if you also need page information.
 ```{r, eval = FALSE}
 units <- get_units(workspace = workspace)
 ```
+
+### Checking unit keys after the Studio 24 update
+
+The January 2027 IQB Studio update resolves duplicate keys within a workspace
+by adding suffixes such as `(a)` and `(b)`. Earlier Testcenter booklets and
+responses may still use the old keys. If any keys match this pattern,
+`get_units()` warns once and keeps the keys exactly as received.
+
+```{r, eval=FALSE}
+get_unit_key_report(units)
+```
+
+The report uses the units you already downloaded. Check the workspace, unit
+ID and title against the material used in the original assessment. A suffix
+can also be part of a manually entered key. Studio may have shortened the
+key, so removing the suffix cannot reliably recover the original.
+
+If you already have an earlier table from the same Studio instance, compare
+the keys by workspace and unit ID. This also finds changes where someone has
+already replaced the suffix with a new key.
+
+```{r, eval=FALSE}
+previous_keys <- dplyr::select(previous_units, ws_id, unit_id, old_key = unit_key)
+current_keys <- dplyr::select(units, ws_id, unit_id, unit_key)
+dplyr::inner_join(previous_keys, current_keys, by = c("ws_id", "unit_id")) |>
+  dplyr::filter(old_key != unit_key)
+```
+
+### Reading the unit table
 
 The output below uses three anonymized example units with 37 variables from a
 saved Studio export. It is an illustration, not a live download.

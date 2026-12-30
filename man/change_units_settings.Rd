@@ -3,7 +3,7 @@
 \name{change_units_settings}
 \alias{change_units_settings}
 \alias{change_units_settings,WorkspaceStudio-method}
-\title{Change settings of multiple units}
+\title{Change module versions, groups or states for one or more Studio units}
 \usage{
 change_units_settings(
   workspace,
@@ -26,26 +26,157 @@ change_units_settings(
 )
 }
 \arguments{
-\item{workspace}{\link[=WorkspaceStudio-class]{WorkspaceStudio}. Workspace information necessary to retrieve unit information and resources from the API.}
+\item{workspace}{A \linkS4class{WorkspaceStudio} object for \strong{one} workspace.
+Use \code{\link[=login_studio]{login_studio()}} to sign in and \code{\link[=access_workspace]{access_workspace()}} to select the
+workspace. Your account needs permission to edit the units.}
 
-\item{unit_ids}{IDs of the units to be changed.}
+\item{unit_ids}{One or more positive whole numbers, for example \code{101} or
+\code{c(101, 102, 103)}. Use the \code{unit_id} column from \code{\link[=get_units]{get_units()}}. Each ID
+must occur only once. Use the ID even if you know the
+short name (\code{unit_key}) or the row number in the table.}
 
-\item{player}{New player version.}
+\item{player}{Version of the Aspect Player, which displays the unit to
+participants. Supply a quoted version such as \code{"2.10"}.}
 
-\item{editor}{New editor version.}
+\item{editor}{Version of the Aspect Editor, which authors use to edit the
+content and layout of the unit. For example, \code{editor = "3.2"}.}
 
-\item{schemer}{New schemer version.}
+\item{schemer}{Version of the IQB Schemer, which authors use to define how
+responses are coded. For example, \code{schemer = "2.5"}. Selecting a version
+does not run the coding rules on existing responses.}
 
-\item{group_name}{New group name.}
+\item{group_name}{The exact name of an existing unit group in this
+workspace. Use \code{\link[=list_groups]{list_groups()}} to see the available names.
+\code{group_name = ""} removes the group assignment and keeps the unit in the
+workspace. Leaving out \code{group_name} keeps the current assignment.}
 
-\item{state}{New state.}
+\item{state}{The workflow state to assign. Use \code{\link[=get_states]{get_states()}} to look up
+the \code{id} and \code{label} columns. For example, if the state labelled
+\code{"Ready for review"} has ID 2, both \code{state = "Ready for review"} and
+\code{state = 2} select it. With quotes, \code{state = "2"} looks for a label
+consisting of the digit 2. A label must identify exactly one state.}
+}
+\value{
+On complete success the function returns \code{unit_ids} invisibly.
+Assign the result to a variable to see which IDs were processed. An
+input error stops the call before any change. An error during the
+update can leave some units changed, as described above.
 }
 \description{
-This function updates the Studio metadata, i.e., versions for player, editor, or schemer, and the groups and the states of multiple units. To change a single unit, use \code{\link[=change_unit_settings]{change_unit_settings()}}.
+Use this function when you want to make the same change to one or more
+units in a single IQB Studio workspace. For example, you can switch three
+units to the same editor version, move them into an existing group, or
+mark them as ready for review. You can also do all three in one call.
+
+\strong{The function saves changes directly in Studio.} Only the settings you
+supply are sent. For example, \code{editor = "3.2"} leaves the player, schemer,
+group and state of each unit as they were. A table you downloaded earlier
+still shows the old values. Call \code{\link[=get_units]{get_units()}} again to see what Studio saved.
+}
+\details{
+Supply at least one setting. Leaving an argument at \code{NULL} keeps its
+current value. To assign different settings to different units, make a
+separate call for each set of values.
+
+For \code{player}, \code{editor} and \code{schemer}, use quotes to preserve the version
+number. R reads the number \code{2.10} as \code{2.1}. The string \code{"2.10"} keeps
+both digits. If you enter \code{"2.10.4"}, the function sends \code{"2.10"} to
+Studio. Choose a version available in your Studio installation.
+
+The function checks that IDs are positive whole numbers without duplicates,
+checks version formats and looks up any group or state you specify.
+If you supply a valid editor version and misspell the group name, it
+stops before changing any unit. Studio checks access to each unit when
+the function reaches it.
 }
 \section{Functions}{
 \itemize{
-\item \code{change_units_settings(WorkspaceStudio)}: Get unit information and coding scheme in a defined workspace
+\item \code{change_units_settings(WorkspaceStudio)}: Update selected Studio units
 
 }}
-\keyword{internal}
+\section{What happens if a unit is being edited?}{
+
+The function visits units in the order you supply. On Studio versions
+with edit locks, it asks for permission to edit each unit, saves the
+settings and releases the lock it acquired. A lock already held by your
+R session stays in place. Avoid editing the same unit concurrently
+through the same R session.
+
+If someone is editing a unit, Studio can refuse the change (HTTP 423).
+This can even happen when you are editing the unit in your own browser,
+because the browser and R use separate sessions. Finish editing there
+and release the unit before trying again.
+}
+
+\section{How to check a partially completed update}{
+
+Suppose you request units 101, 102 and 103 and another session holds
+unit 102. Studio can save 101 and 103. The function then reports an error
+because 102 was skipped. \strong{The two successful changes stay in Studio.}
+After the lock is released, you only need to retry 102.
+
+If the session expires, the Studio version changes, or the function
+cannot determine whether a change or a lock release succeeded, it stops
+before trying the remaining units. After a version mismatch (HTTP 521),
+sign in again and recreate the workspace object.
+
+The example below shows how to print \code{e$results} when the function raises
+an \code{eatPrepTBA_unit_settings_error}. Each row gives the workspace ID
+(\code{ws_id}), unit ID (\code{unit_id}) and a \code{result}.
+\itemize{
+\item \code{saved} means Studio confirmed the change. Check \code{release} separately.
+\item \code{locked} means Studio refused the change because of an edit lock.
+\item \code{failed} means a request failed. Read \code{message} for the reason.
+\item \code{uncertain} means a request may have succeeded despite a missing or
+unexpected reply. Check the current values before repeating the change.
+\item \code{pending} means the function stopped before reaching this unit.
+}
+
+For more detail, \code{step} identifies the operation and \code{status} gives its
+HTTP status if available. After an uncertain save, \code{matches} tells you
+whether a fresh read showed the requested values. \code{NA} means no comparison
+was available. The \code{release} and \code{release_status} columns describe the
+separate attempt to release the lock. If the change was saved but the
+lock could not be released, check the session and use \code{\link[=logout_studio]{logout_studio()}}
+when you have finished working with it.
+}
+
+\examples{
+\dontrun{
+# Use a test workspace in which you are allowed to make changes.
+# Replace 123 and the example unit IDs with your own IDs.
+login <- login_studio(verbose = TRUE)
+ws <- access_workspace(login, ws_id = 123)
+
+# First check which units you want to edit. These calls only read data.
+before <- get_units(ws, metadata = FALSE)
+before[, c("unit_id", "unit_key", "unit_label")]
+list_groups(ws)
+get_states(ws)
+
+# Example 1. Change only the editor for one unit.
+saved_id <- change_units_settings(ws, unit_ids = 101, editor = "3.2")
+saved_id
+
+# Example 2. Assign three units to the same group and state.
+# Replace both labels with names from the lists above.
+ids <- c(101, 102, 103)
+tryCatch(
+  change_units_settings(ws, unit_ids = ids,
+                        group_name = "Pilot", state = "Ready for review"),
+  eatPrepTBA_unit_settings_error = function(e) {
+    print(e$results, width = Inf)
+    stop(e)
+  }
+)
+
+# Read the saved values from Studio. If an error stopped the example,
+# run these lines separately to check which changes took effect.
+after <- get_units(ws, metadata = FALSE)
+after[after$unit_id \%in\% ids, c("unit_id", "editor", "group_name", "state_id")]
+
+# End the session when you are done (Studio 21 or later).
+logout_studio(login)
+}
+
+}

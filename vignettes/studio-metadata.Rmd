@@ -53,7 +53,10 @@ multiple values for the same output column. Field columns follow their first
 appearance in the source metadata, including columns containing only `NA`.
 
 Both modes retain a `metadata_original` list-column with the full source-backed
-profile tables and item inventory for each unit. Keep this internal column
+profile tables and item inventory for each unit. These originals reflect the API
+response at download time. Studio 24 can already have replaced annotations with
+current vocabulary notations and removed empty entries or profiles. Earlier
+values cannot be reconstructed from the new response alone. Keep this internal column
 unchanged: it carries the originals through filtering, reordering and RDS storage
 without putting diagnostic columns into the public profile tables. A missing or
 misassigned original record is an error, not permission to reinterpret a generated

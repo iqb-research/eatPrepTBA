@@ -1,3 +1,12 @@
+# eatPrepTBA 0.9.8.9055 [2026-12-30]
+
+## IQB Studio 24 compatibility
+
+* `get_units()` warns once when keys match the suffixes Studio 24 adds to duplicate keys within a workspace. Use `get_unit_key_report(units)` to review them locally. Keys are never rewritten. The `eatPrepTBA_possible_unit_renames` warning carries the table in `report`.
+* `change_units_settings()` validates the request, manages per-unit edit locks on newer Studio instances and preserves existing session locks. A failed or incomplete batch now raises `eatPrepTBA_unit_settings_error`. Check its `results` table for saved, blocked, uncertain and pending changes before retrying.
+* Studio `list_units()` now raises an error if a workspace cannot be read. Unit and codebook downloads validate the full selection before downloading. `download_units()` checks the selected keys for valid Testcenter XML IDs before the request and saves Studio's response unchanged. A failed HTTP request leaves the previous ZIP intact.
+* `get_design()` and `code_responses()` warn about unmatched Testcenter keys and stop when a requested key matches multiple Studio units. Select one unit per key before combining workspaces.
+
 # eatPrepTBA 0.9.8.9054 [2026-12-10]
 
 ## Studio metadata (#122)

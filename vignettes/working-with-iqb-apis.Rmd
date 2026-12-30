@@ -54,13 +54,15 @@ version; the saved metadata example has been adapted to the current format.
 
 eatPrepTBA communicates with IQB Studio and IQB Testcenter through HTTP requests. An HTTP request is a message sent from a client to a server. In this context, the client can be the browser or R, and the server is the IQB Studio or IQB Testcenter API. The server processes the request and sends back an HTTP response.
 
-Different types of requests are described by HTTP methods. The most relevant methods for eatPrepTBA are `GET`, `POST`, and `PATCH`.
+The following HTTP methods are used in the examples.
 
 - A `GET` request retrieves existing information from the API. For example, when eatPrepTBA retrieves the list of units in a workspace, unit properties, metadata, or a coding scheme, it sends a `GET` request. A `GET` request should not change anything on the server.
 
 - A `POST` request sends data to the API in order to create something new. For example, posting a comment creates a new comment in the IQB Studio.
 
 - A `PATCH` request changes something that already exists. For example, changing the short name of a unit or changing the editor version modifies an existing unit.
+
+- A `DELETE` request can release a unit's edit lock after a change.
 
 ```{r, out.width="100%", echo=FALSE}
 knitr::include_graphics("images/HTTP_Methods.png")
@@ -103,12 +105,12 @@ requests; users do not need to copy it manually.
 
 `login_studio()` detects the Studio version when `app_version` is omitted. For
 manual requests, the version is visible in the browser's `App-Version` request
-header. The example uses `21.0.0`. Use the exact version of your instance,
+header. Use the exact version of your instance,
 including any prerelease suffix. Studio rejects a mismatch with HTTP 521.
 
 ```{r login-studio-example, eval=FALSE}
-app_version <- "21.0.0"
-login <- eatPrepTBA::login_studio(app_version = app_version)
+login <- eatPrepTBA::login_studio()
+app_version <- login@app_version
 ```
 
 ### Closing a Studio session
@@ -461,28 +463,35 @@ In eatPrepTBA, users should usually not construct this request body manually. Th
 
 ## Changing existing data with PATCH requests
 
-For a `PATCH` request, we set `httr2::req_method("PATCH")`. A `PATCH` request is used to change something that already exists. For example, changing the short name of a unit modifies the existing unit properties:
+Changing unit properties, such as the editor version, sends a `PATCH` request.
+In IQB Studio 24, the session making the change must hold the unit's edit
+lock. Even a free unit rejects a direct `PATCH` with HTTP 423. Selecting
+*Bearbeiten* in a browser acquires the lock for that browser's session.
+
+For a free unit, the sequence in the same R session is
 
 ```text
-/api/workspaces/{workspace_id}/units/{unit_id}/properties
+POST   /api/workspaces/{workspace_id}/units/{unit_id}/lock
+PATCH  /api/workspaces/{workspace_id}/units/{unit_id}/properties
+DELETE /api/workspaces/{workspace_id}/units/{unit_id}/lock
 ```
 
-The request body contains the fields that should be updated.
+Use `change_units_settings()` to manage the lock and its release, including
+when a request fails. It keeps locks the R session already held. On older
+Studio releases the function sends the original `PATCH` alone. Run this
+example only on a test unit where you intend to change the editor.
 
 ```{r patch-unit-properties, eval=FALSE}
-workspace_id <- 1300
-unit_id <- 145615
-
-httr2::request("https://www.iqb-studio.de/api/") %>%
-  httr2::req_method("PATCH") %>%
-  httr2::req_url_path_append("workspaces", workspace_id,
-                            "units", unit_id, "properties") %>%
-  httr2::req_headers("Authorization" = paste("Bearer", access_token),
-                     "App-Version" = app_version) %>%
-  httr2::req_body_json(data = list(id = unit_id, key = "UNIT_001")) %>%
-  httr2::req_perform()
+workspace <- eatPrepTBA::access_workspace(login, ws_id = 1300)
+tryCatch(
+  eatPrepTBA::change_units_settings(workspace, unit_ids = 145615, editor = "3.2"),
+  eatPrepTBA_unit_settings_error = function(e) {
+    print(e$results)
+    stop(e)
+  }
+)
 ```
 
-```{r, out.width="100%", echo=FALSE}
-knitr::include_graphics("images/Change_Kurzname.png")
-```
+For a batch, earlier changes may already be saved when a later unit fails.
+Check the result for each unit before retrying. A failure to release a lock
+can occur after Studio has saved the change.

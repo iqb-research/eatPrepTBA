@@ -17,13 +17,16 @@ list_units(workspace)
 \item{workspace}{\linkS4class{Workspace}. Workspace information necessary to retrieve unit list from the API.}
 }
 \value{
-A tibble.
+For Studio, a list of workspaces with their units. For Testcenter,
+a character vector of unit file names without the XML extension.
 }
 \description{
 List unit files
 }
 \details{
-This function returns a list of all units in a given workspace.
+This function returns a list of all units in a given workspace. A failed
+Studio request raises \code{studio_units_unavailable} so an incomplete list
+cannot be mistaken for an empty workspace.
 
 This function serves as a wrapper for \code{\link[=list_files]{list_files()}}.
 }

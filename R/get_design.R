@@ -18,6 +18,12 @@
 #' With `units = NULL`, the result remains at unit level, without `variable_id`.
 #'
 #' @details
+#' With `units` supplied, the assigned booklets are matched by exact `unit_key`.
+#' A single `eatPrepTBA_unmatched_unit_keys` warning lists omitted keys in
+#' `unit_keys`. If a requested key matches multiple rows in `units`, the
+#' function stops with `eatPrepTBA_ambiguous_unit_keys`. Select one unit per
+#' requested key, including when combining multiple Studio workspaces.
+#'
 #' Variable selection is performed separately for each unit, supporting mixed
 #' tests with and without coding schemes. Existing schemes supply their base
 #' and derived variables, excluding deactivated (`BASE_NO_VALUE`) variables.
@@ -101,6 +107,7 @@ setMethod("get_design",
             }
 
             cli::cli_h3("Preparing {.unit-label units}")
+            units <- match_studio_units(units, testtakers_booklets$unit_key, "booklets")
             units_cs_merge <- prepare_design_variables(units, overwrite = overwrite)
 
             cli::cli_h3("Merging set of {.testtaker-label testtakers} and {.booklet-label booklets} with {.unit-label units}")

@@ -16,6 +16,12 @@
 #' classify against the full test design.
 #'
 #' @details
+#' Response rows with a payload are matched by exact `unit_key`. A single
+#' `eatPrepTBA_unmatched_unit_keys` warning lists omitted keys in `unit_keys`.
+#' If a requested key matches multiple rows in `units`, the function stops
+#' with `eatPrepTBA_ambiguous_unit_keys`. Select one unit per requested key,
+#' including when combining multiple Studio workspaces.
+#'
 #' Manual codes are matched to response rows using `group_id`, `login_code`,
 #' `login_name`, `booklet_id`, and `unit_key`. A warning reports manual records
 #' without a matching response row with a nonmissing payload. If none match,
@@ -120,10 +126,7 @@ code_responses <- function(responses,
   assert_cols(units, units_cols, "units")
 
   units_prep <-
-    units %>%
-    dplyr::filter(
-      unit_key %in% responses_codable$unit_key
-    ) %>%
+    match_studio_units(units, responses_codable$unit_key, "responses") %>%
     dplyr::select(
       dplyr::all_of(c("ws_id", "ws_label", "unit_key", "unit_id", "unit_label", "coding_scheme", "unit_variables")),
       dplyr::any_of(c("unit_codes"))

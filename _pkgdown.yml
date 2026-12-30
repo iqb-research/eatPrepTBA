@@ -58,7 +58,10 @@ reference:
   - list_testtakers
   - list_system_checks
 - subtitle: Handle units and workspaces on IQB Studio
-  contents: get_units
+  contents:
+  - get_units
+  - get_unit_key_report
+  - change_units_settings
 - subtitle: Retrieve responses from IQB Testcenter
   contents:
   - download_responses
