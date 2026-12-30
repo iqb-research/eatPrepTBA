@@ -29,14 +29,14 @@ This vignette explains how to access, prepare, customize, and export codebooks f
 
 To log in to the IQB Studio, use `login_studio()`. By default, credentials are entered in a dialog with masked password input when a GUI is available. Otherwise, the function uses the console. Use the same credentials as for your Studio instance, for example https://www.iqb-studio.de.
 
-The example assumes an instance upgraded to Studio `21.0.0`. If your Studio login page shows a different version, use that exact value for `app_version`, including any beta suffix. Replace the example workspace ID `1300` with an ID available to your account.
+Studio version detection is automatic. If you supply `app_version`, use the exact version on your Studio login page, including any beta suffix. Replace the example workspace ID `1300` with an ID available to your account.
 
 For details on login, storing credentials with `keyring`, and selecting workspaces, see the [Get Started](eatPrepTBA.html) page.
 
 
 ```{r eval=FALSE}
 
-login <- login_studio(keyring = TRUE, app_version = "21.0.0")
+login <- login_studio(keyring = TRUE)
 
 workspace <- access_workspace(login = login, ws_id = 1300)
 ```

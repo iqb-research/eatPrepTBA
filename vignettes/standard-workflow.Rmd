@@ -49,18 +49,24 @@ Es kann auch Regeln zur Ableitung weiterer Variablen enthalten.
 [`add_coding_scheme()`](../reference/add_coding_scheme.html) bereitet ihre
 vorhandenen Kodierschemata für die Auswertung auf.
 
-Das Beispiel setzt eine bereits auf `21.0.0` aktualisierte Studio-Instanz voraus.
-Trage bei `app_version` die genaue Version deiner Anmeldeseite ein, einschließlich
-eines möglichen Beta-Zusatzes. Bis zum Update gilt die bisherige Version.
-Nach dem Update erneut anmelden und das Workspace-Objekt neu erstellen.
+`login_studio()` erkennt die Studio-Version automatisch. Nach einem Update
+erneut anmelden und das Workspace-Objekt neu erstellen.
 
 ```{r studio, eval=FALSE}
-studio_login <- login_studio(app_version = "21.0.0")
+studio_login <- login_studio()
 studio <- access_workspace(studio_login, ws_id = 123)
 
 units <- get_units(studio, metadata = TRUE, unit_definition = TRUE)
+get_unit_key_report(units)
 units <- add_coding_scheme(units)
 ```
+
+Das Update auf IQB Studio 24 im Januar 2027 ergänzt doppelte Kurznamen
+innerhalb eines Arbeitsbereichs um Zusätze wie `(a)` und `(b)`. Bei solchen
+Treffern warnt `get_units()`. Vergleiche die im Bericht genannten Aufgaben
+vor der Kodierung mit den tatsächlich eingesetzten Testheften und Antwortdaten.
+Der sichtbare Teil vor dem Zusatz kann gekürzt sein.
+
 Melde dich nach dem letzten Studio-Zugriff mit
 [`logout_studio()`](../reference/logout_studio.html) ab. 
 
