@@ -117,13 +117,43 @@ test_that("verified ZIPs replace prior exports, with IDs in the order sent to St
   expect_true("U1.xml" %in% utils::unzip(dest, list = TRUE)$Name)
 })
 
-test_that("pre-24 booklets can vary their order but must contain the selected units", {
-  path <- tempfile(fileext = ".zip")
-  on.exit(unlink(path))
+test_that("a different booklet order never blocks this or subsequent downloads", {
+  dir <- tempfile()
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  previous <- options(warn = 2)
+  on.exit(options(previous), add = TRUE)
   keys <- c("U1", "U2")
-  studio_zip_fixture(path, keys, booklet = rev(keys))
-  expect_no_error(studio_check_zip(path, keys, booklet = TRUE, ordered = FALSE))
-  expect_error(studio_check_zip(path, keys, booklet = TRUE, ordered = TRUE), "order")
+  listing <- lapply(1:2, function(id) studio_export_listing(keys, id))
+  testthat::local_mocked_bindings(list_units = function(workspace) listing, .package = "eatPrepTBA")
+  testthat::local_mocked_bindings(req_perform = function(req, path, ...) {
+    order <- if ("1" %in% req$endpoint) rev(keys) else keys
+    studio_zip_fixture(path, keys, booklet = order)
+    httr2::response(status_code = 200L)
+  }, .package = "httr2")
+
+  for (version in c("24.0.0", "23.0.1", "24.0.0-beta.1", "25.0.0")) {
+    ws <- fake_studio_workspace(fake_studio_login(app_version = version))
+    dest <- file.path(dir, "1.zip")
+    writeLines("old", dest)
+    notices <- list()
+    result <- withCallingHandlers(
+      download_units(ws, dir, add_testtakers_hot = 1),
+      eatPrepTBA_booklet_order = function(cnd) {
+        notices[[length(notices) + 1L]] <<- cnd
+        invokeRestart("muffleMessage")
+      }
+    )
+    expect_identical(result$status, c("downloaded", "downloaded"))
+    expect_true(all(file.exists(result$path)))
+    expect_length(notices, 1L)
+    expect_match(conditionMessage(notices[[1L]]), "workspace 1")
+    expect_identical(notices[[1L]]$sent, keys)
+    expect_identical(notices[[1L]]$actual, rev(keys))
+    doc <- xml2::read_xml(unz(dest, "booklet1.xml"), options = "NONET")
+    ids <- xml2::xml_attr(xml2::xml_find_all(doc, "/Booklet/Units/Unit"), "id")
+    expect_identical(ids, rev(keys))
+  }
 })
 
 test_that("UTF-8 member names remain readable in non-UTF-8 locales", {
@@ -138,7 +168,7 @@ test_that("UTF-8 member names remain readable in non-UTF-8 locales", {
   path <- tempfile(fileext = ".zip")
   on.exit(unlink(path))
   writeBin(zip, path)
-  expect_no_error(studio_check_zip(path, "\u00dcbung1", booklet = FALSE, ordered = TRUE))
+  expect_no_error(studio_check_zip(path, "\u00dcbung1", booklet = FALSE))
 })
 
 test_that("failed or inconsistent downloads preserve existing files and report progress", {
@@ -159,12 +189,16 @@ test_that("failed or inconsistent downloads preserve existing files and report p
              broken = writeLines("invalid zip", path),
              missing = studio_zip_fixture(path, "U1", booklet = keys),
              changed = studio_zip_fixture(path, keys, ids = c("U1", "U3"), booklet = keys),
-             order = studio_zip_fixture(path, keys, booklet = rev(keys)))
+             omitted = studio_zip_fixture(path, keys, booklet = "U1"),
+             extra = studio_zip_fixture(path, keys, booklet = c(keys, "U3")),
+             duplicate = studio_zip_fixture(path, keys, booklet = c("U1", "U1")),
+             different = studio_zip_fixture(path, keys, booklet = c("U1", "U3")))
     }
     httr2::response(status_code = if (kind == "partial" && "2" %in% req$endpoint) 206L else 200L)
   }, .package = "httr2")
   ws <- fake_studio_workspace(fake_studio_login(app_version = "24.0.0"))
-  for (kind in c("http", "partial", "broken", "missing", "changed", "order")) {
+  for (kind in c("http", "partial", "broken", "missing", "changed",
+                 "omitted", "extra", "duplicate", "different")) {
     err <- tryCatch(download_units(ws, dir, add_testtakers_hot = 1),
                     error = identity)
     expect_s3_class(err, "eatPrepTBA_unit_download_error")

@@ -1,4 +1,4 @@
-# Keep Studio's list order. Studio uses the submitted ID order for the booklet.
+# Send IDs in workspace list order. Studio can return a different booklet order.
 studio_export_selection <- function(workspace, unit_keys, xml = FALSE) {
   checkmate::assert_character(unit_keys, null.ok = TRUE, any.missing = FALSE,
                               min.len = 1, min.chars = 1)
@@ -61,7 +61,7 @@ studio_xml_ids_valid <- function(keys) {
 
 # Studio sends the XML ZIP as text/html on some versions. Read the actual
 # entries without extracting paths from the archive onto the filesystem.
-studio_check_zip <- function(path, keys, booklet, ordered) {
+studio_check_zip <- function(path, keys, booklet) {
   entries <- utils::unzip(path, list = TRUE)$Name
   # AdmZip writes UTF-8. In non-UTF-8 locales unzip() can return unmarked
   # bytes. Compare decoded names but pass the original bytes back to unz().
@@ -74,9 +74,13 @@ studio_check_zip <- function(path, keys, booklet, ordered) {
   }
   # Read only one XML entry at a time. Players, definitions and resource
   # packages can be large and never need to be unpacked to check the IDs.
-  roots <- vapply(files, function(i) {
+  booklet_ids <- NULL
+  roots <- character(length(files))
+  for (j in seq_along(files)) {
+    i <- files[j]
     doc <- xml2::read_xml(unz(path, entries[i]), options = "NONET")
     root <- xml2::xml_name(doc)
+    roots[j] <- root
     index <- match(names_utf8[i], expected)
     if (!is.na(index)) {
       id <- xml2::xml_text(xml2::xml_find_all(doc, "/Unit/Metadata/Id"))
@@ -86,18 +90,17 @@ studio_check_zip <- function(path, keys, booklet, ordered) {
     } else if (root == "Unit") {
       cli::cli_abort("The downloaded ZIP contains an unexpected unit {.file {entries[i]}}.")
     } else if (booklet && root == "Booklet") {
-      ids <- xml2::xml_attr(xml2::xml_find_all(doc, "/Booklet/Units/Unit"), "id")
-      # Studio #2351. Earlier versions assembled the booklet in completion order.
-      if (length(ids) != length(keys) || !setequal(ids, keys) || (ordered && !identical(ids, keys))) {
-        cli::cli_abort("The downloaded booklet contains different unit IDs or a different order.")
+      booklet_ids <- xml2::xml_attr(xml2::xml_find_all(doc, "/Booklet/Units/Unit"), "id")
+      if (length(booklet_ids) != length(keys) || anyDuplicated(booklet_ids) ||
+          !setequal(booklet_ids, keys)) {
+        cli::cli_abort("The downloaded booklet must contain each selected unit exactly once and no other units.")
       }
     }
-    root
-  }, character(1))
+  }
   if (booklet && (sum(roots == "Booklet") != 1L || sum(roots == "Testtakers") != 1L)) {
     cli::cli_abort("The ZIP must contain a booklet and testtakers XML.")
   }
-  invisible(NULL)
+  invisible(booklet_ids)
 }
 
 # Keep all renames on one volume. A target open in another application may
@@ -124,12 +127,13 @@ studio_install_zip <- function(staged, dest, rename = file.rename) {
   invisible(NULL)
 }
 
-studio_download_zip <- function(req, dest, keys, booklet, ordered) {
+studio_download_zip <- function(req, dest, keys, booklet) {
   staged <- tempfile("studio-export-", tmpdir = dirname(dest), fileext = ".zip")
   on.exit(unlink(staged))
   response <- httr2::req_perform(req, path = staged)
   status <- httr2::resp_status(response)
   if (status != 200L) cli::cli_abort("Unexpected HTTP status {status} for the Studio ZIP.")
-  studio_check_zip(staged, keys, booklet, ordered)
+  booklet_ids <- studio_check_zip(staged, keys, booklet)
   studio_install_zip(staged, dest)
+  invisible(booklet_ids)
 }

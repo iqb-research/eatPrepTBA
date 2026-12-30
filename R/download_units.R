@@ -3,8 +3,10 @@
 #' @param workspace [WorkspaceStudio-class]. Workspace information necessary to download files via the API.
 #' @param path Character. Path for the zip files of the workspaces to be downloaded.
 #' @param unit_keys Character. Exact, case-sensitive short names from [list_units()].
-#'   Use `NULL` (default) for all units in the selected workspaces.
-#' @param add_players Logical. Should the resepective Aspect Player(s) of the selected units be added? Defaults to `TRUE`.
+#'   Use `NULL` (default) for all units in the selected workspaces. This
+#'   argument selects the units. Their order here does not set the order
+#'   in a generated booklet.
+#' @param add_players Logical. Should the respective Aspect Player(s) of the selected units be added? Defaults to `TRUE`.
 #' @param add_testtakers_review Numeric. Number of Testcenter review logins (`run-review`). Defaults to `0`.
 #' @param add_testtakers_monitor Numeric. Number of Testcenter monitor logins (`monitor-group`). Defaults to `0`.
 #' @param add_testtakers_hot Numeric. Number of Testcenter testtaker logins (`run-hot-return`). Defaults to `0`.
@@ -26,14 +28,36 @@
 #' warning for keys that Studio may have renamed.
 #'
 #' The download replaces `<workspace-id>.zip` only after verifying the unit
-#' XML files and IDs. For Studio 24 and later the generated booklet must
-#' follow the order sent to Studio, which follows [list_units()] within each
-#' workspace. Earlier versions may return the same units in a different order.
+#' XML files and IDs. If you request Testcenter logins, Studio also generates
+#' a booklet. It must include each selected unit exactly once and no others.
+#'
+#' The function sends the selected units in the order returned by [list_units()].
+#' Studio may list them in a different order in the booklet. For example,
+#' the workspace may list A, B, C and the booklet may list B, A, C. The
+#' function saves the ZIP as Studio supplied it, displays an informational
+#' message (`eatPrepTBA_booklet_order`) and continues with the next workspace.
+#' If the sequence matters, check the booklet before using it in Testcenter.
 #'
 #' @return Invisibly, a tibble with `ws_id`, `path` and `status` for each ZIP.
 #'   A download or verification failure stops the export. The error
 #'   `eatPrepTBA_unit_download_error` includes the original error in `parent`
 #'   and the table in `results` with statuses `downloaded`, `failed` or `pending`.
+#'
+#' @examples
+#' \dontrun{
+#' # Replace 123, U1 and U2 with your workspace ID and unit keys.
+#' login <- login_studio(verbose = TRUE)
+#' ws <- access_workspace(login, ws_id = 123)
+#'
+#' # Request a booklet with one review login and save the ZIP in a temporary folder.
+#' files <- download_units(ws, path = tempdir(), unit_keys = c("U1", "U2"),
+#'                         add_testtakers_review = 1)
+#' files$path
+#'
+#' # Optional. Read the order directly from the booklet in the saved ZIP.
+#' booklet <- xml2::read_xml(unz(files$path[1], "booklet1.xml"), options = "NONET")
+#' read_booklet(booklet)$unit_key
+#' }
 #' @export
 #'
 #' @aliases
@@ -67,8 +91,6 @@ setMethod("download_units",
             base_req <- workspace@login@base_req
             selected <- studio_export_selection(workspace, unit_keys, xml = TRUE)
             booklet <- add_testtakers_hot + add_testtakers_monitor + add_testtakers_review > 0
-            version <- numeric_version(sub("[-+].*$", "", workspace@login@app_version), strict = FALSE)
-            ordered <- isTRUE(version >= "24.0.0")
             results <- tibble::tibble(
               ws_id = purrr::map_int(selected, "ws_id"),
               path = file.path(path, paste0(ws_id, ".zip")),
@@ -87,12 +109,12 @@ setMethod("download_units",
               )
               settings$bookletLabel <- booklet_label
               dest <- results$path[i]
-              tryCatch({
+              booklet_ids <- tryCatch({
                 req <- base_req(
                   method = "GET", endpoint = c("workspaces", ws$ws_id),
                   query = list(download = TRUE, settings = jsonlite::toJSON(settings, auto_unbox = TRUE))
                 )
-                studio_download_zip(req, dest, ws$keys, booklet, ordered)
+                studio_download_zip(req, dest, ws$keys, booklet)
               }, error = function(cnd) {
                 results$status[i] <- "failed"
                 cli::cli_abort(
@@ -102,6 +124,13 @@ setMethod("download_units",
               })
               results$status[i] <- "downloaded"
               cli::cli_alert_success("Downloaded units of workspace {ws$ws_id} to {.file {dest}}.")
+              if (booklet && any(booklet_ids != ws$keys)) {
+                cli::cli_inform(c(
+                  "i" = "The booklet for workspace {ws$ws_id} contains all selected units in a different order from the workspace list.",
+                  "i" = "If the order matters, check the booklet before using it in Testcenter."
+                ), class = "eatPrepTBA_booklet_order", ws_id = ws$ws_id,
+                sent = ws$keys, actual = booklet_ids)
+              }
             }
             invisible(results)
           })

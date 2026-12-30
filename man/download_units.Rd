@@ -24,9 +24,11 @@ download_units(
 \item{path}{Character. Path for the zip files of the workspaces to be downloaded.}
 
 \item{unit_keys}{Character. Exact, case-sensitive short names from \code{\link[=list_units]{list_units()}}.
-Use \code{NULL} (default) for all units in the selected workspaces.}
+Use \code{NULL} (default) for all units in the selected workspaces. This
+argument selects the units. Their order here does not set the order
+in a generated booklet.}
 
-\item{add_players}{Logical. Should the resepective Aspect Player(s) of the selected units be added? Defaults to \code{TRUE}.}
+\item{add_players}{Logical. Should the respective Aspect Player(s) of the selected units be added? Defaults to \code{TRUE}.}
 
 \item{add_testtakers_review}{Numeric. Number of Testcenter review logins (\code{run-review}). Defaults to \code{0}.}
 
@@ -60,7 +62,29 @@ selected key must be a valid XML ID. \code{\link[=get_unit_key_report]{get_unit_
 warning for keys that Studio may have renamed.
 
 The download replaces \verb{<workspace-id>.zip} only after verifying the unit
-XML files and IDs. For Studio 24 and later the generated booklet must
-follow the order sent to Studio, which follows \code{\link[=list_units]{list_units()}} within each
-workspace. Earlier versions may return the same units in a different order.
+XML files and IDs. If you request Testcenter logins, Studio also generates
+a booklet. It must include each selected unit exactly once and no others.
+
+The function sends the selected units in the order returned by \code{\link[=list_units]{list_units()}}.
+Studio may list them in a different order in the booklet. For example,
+the workspace may list A, B, C and the booklet may list B, A, C. The
+function saves the ZIP as Studio supplied it, displays an informational
+message (\code{eatPrepTBA_booklet_order}) and continues with the next workspace.
+If the sequence matters, check the booklet before using it in Testcenter.
+}
+\examples{
+\dontrun{
+# Replace 123, U1 and U2 with your workspace ID and unit keys.
+login <- login_studio(verbose = TRUE)
+ws <- access_workspace(login, ws_id = 123)
+
+# Request a booklet with one review login and save the ZIP in a temporary folder.
+files <- download_units(ws, path = tempdir(), unit_keys = c("U1", "U2"),
+                        add_testtakers_review = 1)
+files$path
+
+# Optional. Read the order directly from the booklet in the saved ZIP.
+booklet <- xml2::read_xml(unz(files$path[1], "booklet1.xml"), options = "NONET")
+read_booklet(booklet)$unit_key
+}
 }
