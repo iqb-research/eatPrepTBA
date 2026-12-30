@@ -740,7 +740,8 @@ test_that("get_design combines testtakers, booklets, and optional units", {
   units <- tibble::tibble(unit_key = "U1", unit_codes = list(tibble::tibble(variable_id = "V1")))
 
   design <- get_design(fake_testcenter_workspace())
-  design_units <- get_design(fake_testcenter_workspace(), units = units)
+  expect_warning(design_units <- get_design(fake_testcenter_workspace(), units = units),
+                 "U2", class = "eatPrepTBA_unmatched_unit_keys")
 
   expect_equal(design$unit_key, c("U1", "U2"))
   expect_equal(design_units$unit_key, "U1")

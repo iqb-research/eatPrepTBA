@@ -34,6 +34,12 @@ it to units with available variables. Supply all units used in the test.
 With \code{units = NULL}, the result remains at unit level, without \code{variable_id}.
 }
 \details{
+With \code{units} supplied, the assigned booklets are matched by exact \code{unit_key}.
+A single \code{eatPrepTBA_unmatched_unit_keys} warning lists omitted keys in
+\code{unit_keys}. If a requested key matches multiple rows in \code{units}, the
+function stops with \code{eatPrepTBA_ambiguous_unit_keys}. Select one unit per
+requested key, including when combining multiple Studio workspaces.
+
 Variable selection is performed separately for each unit, supporting mixed
 tests with and without coding schemes. Existing schemes supply their base
 and derived variables, excluding deactivated (\code{BASE_NO_VALUE}) variables.

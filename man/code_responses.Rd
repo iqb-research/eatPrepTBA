@@ -38,6 +38,12 @@ with no stored response payload and are left for \code{\link[=complete_design]{c
 classify against the full test design.
 }
 \details{
+Response rows with a payload are matched by exact \code{unit_key}. A single
+\code{eatPrepTBA_unmatched_unit_keys} warning lists omitted keys in \code{unit_keys}.
+If a requested key matches multiple rows in \code{units}, the function stops
+with \code{eatPrepTBA_ambiguous_unit_keys}. Select one unit per requested key,
+including when combining multiple Studio workspaces.
+
 Manual codes are matched to response rows using \code{group_id}, \code{login_code},
 \code{login_name}, \code{booklet_id}, and \code{unit_key}. A warning reports manual records
 without a matching response row with a nonmissing payload. If none match,
