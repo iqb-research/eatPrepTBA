@@ -3,7 +3,7 @@
 \name{change_unit_settings}
 \alias{change_unit_settings}
 \alias{change_unit_settings,WorkspaceStudio-method}
-\title{Change unit settings}
+\title{Change the short name, title or settings of one Studio unit}
 \usage{
 change_unit_settings(
   workspace,
@@ -32,46 +32,172 @@ change_unit_settings(
 )
 }
 \arguments{
-\item{workspace}{\linkS4class{WorkspaceStudio}. Workspace information necessary to retrieve unit information and resources from the API.}
+\item{workspace}{A \linkS4class{WorkspaceStudio} object for \strong{one} workspace.
+Use \code{\link[=login_studio]{login_studio()}} to sign in and \code{\link[=access_workspace]{access_workspace()}} to select the
+workspace. Your account needs permission to edit the units.}
 
-\item{unit_id}{Integer. Unit ID to be changed.}
+\item{unit_id}{The positive whole number that identifies the unit in
+Studio. Find it in the \code{unit_id} column of \code{\link[=get_units]{get_units()}}. Use this ID
+even if you want to change the unit's short name.}
 
-\item{unit_key}{Character. New unit key. Please note that this has to be between 3 and 20 characters, whereas only capital and small letters of a-z, digits of 0-9, and underscores _ are allowed.}
+\item{unit_key}{The new short name (German \emph{Kurzname}), for example
+\code{"MA_123"}. Use 3 to 20 characters consisting of letters \code{A} to \code{Z}
+or \code{a} to \code{z}, digits or underscores. Spaces and parentheses are not
+accepted. Leave this argument out to keep the current short name.}
 
-\item{unit_name}{Character. New unit name.}
+\item{unit_name}{The new title, for example \code{"Comparing fractions"}.
+You will find the title in the \code{unit_label} column of
+\code{\link[=get_units]{get_units()}}. A title can contain spaces.}
 
-\item{description}{Character. New unit description / notes.}
+\item{description}{The new description or notes for the unit. This text
+replaces the previous description. Leave it out to keep existing notes.}
 
-\item{player}{Character. New minor player version, format \code{"A.B"} (A = major version, B = minor version). E.g., 2.10 (major release 2, minor version 10). Patch version will be omitted (\code{"A.B.C"} becomes \code{"A.B"}, e.g., \code{"2.10.4"} becomes \code{"2.10"}).}
+\item{player}{Version of the Aspect Player, which displays the unit to
+participants. Supply a quoted version such as \code{"2.10"}.}
 
-\item{editor}{Character. New minor editor version. Patch version will be omitted.}
+\item{editor}{Version of the Aspect Editor, which authors use to edit the
+content and layout of the unit. For example, \code{editor = "3.2"}.}
 
-\item{schemer}{Character. New minor schemer version. Patch version will be omitted.}
+\item{schemer}{Version of the IQB Schemer, which authors use to define how
+responses are coded. For example, \code{schemer = "2.5"}. Selecting a version
+does not run the coding rules on existing responses.}
 
-\item{group_name}{Character. New group name.}
+\item{group_name}{The exact name of an existing unit group in this
+workspace. Use \code{\link[=list_groups]{list_groups()}} to see the available names.
+\code{group_name = ""} removes the group assignment and keeps the unit in the
+workspace. Leaving out \code{group_name} keeps the current assignment.}
 
-\item{state}{Numeric or character. New state id (when numeric) or label (when character).}
+\item{state}{The workflow state to assign. Use \code{\link[=get_states]{get_states()}} to look up
+the \code{id} and \code{label} columns. For example, if the state labelled
+\code{"Ready for review"} has ID 2, both \code{state = "Ready for review"} and
+\code{state = 2} select it. With quotes, \code{state = "2"} looks for a label
+consisting of the digit 2. A label must identify exactly one state.}
 }
 \value{
-The HTTP response to the successful change. See \code{\link[=change_units_settings]{change_units_settings()}}
-for failure reporting.
+On success, the HTTP response from Studio for the change.
+To inspect the updated properties, retrieve the unit with \code{\link[=get_units]{get_units()}}.
 }
 \description{
-Updates the requested Studio settings of a single unit. For several units
-use \code{\link[=change_units_settings]{change_units_settings()}}. Validation and lock handling are shared.
+Use this internal function to change one unit in IQB Studio. You can give
+the unit a new short name, change the title or description, select the
+player, editor or schemer version, move the unit to another group, or
+change its workflow state. You can change several of these properties
+in one call.
+
+\strong{The function saves your changes directly in Studio.} For example,
+specifying only \code{unit_name = "Fractions"} changes the title displayed in
+Studio. The short name, description, module versions, group and state
+remain as they were. To see the new title in R, call \code{\link[=get_units]{get_units()}} again.
+
+If you only need to change module versions, groups or states, you can use
+the public function \code{\link[=change_units_settings]{change_units_settings()}} for one unit or several.
+Its \code{unit_ids} argument accepts a single ID as well.
 }
 \details{
-From Studio Lite 21, changing a unit key to one already used in the workspace
-(ignoring case) rejects the entire settings request with HTTP 409. In this case,
-this function raises an error of class \code{eatPrepTBA_unit_key_conflict}; none of
-the settings submitted in that request were changed. The error includes
-\code{unit_id}, \code{unit_key}, and \code{ws_id} fields and the original HTTP error as its
-\code{parent}. Studio validates the key, so an unchanged key remains editable even
-if duplicate keys already exist in the workspace.
+Supply at least one setting. Leaving an argument at \code{NULL} keeps its
+current value. For example, \code{group_name = NULL} leaves the group alone,
+whereas \code{group_name = ""} removes the unit from its group.
+
+Use quotes for version numbers. In R, \code{2.10} is the same number as \code{2.1},
+whereas \code{"2.10"} preserves the intended version. For the player, editor
+and schemer, only the first two parts of the version are sent to Studio.
+For example, \code{player = "2.10.4"} requests \code{"2.10"}. Choose a version
+available in your Studio installation.
+
+The function checks your input before saving. For example, an invalid
+short name, a version supplied as a number, an unknown group or a state
+label that matches several states stops the entire request. If you also
+supplied a new title, the title stays unchanged.
 }
 \section{Functions}{
 \itemize{
 \item \code{change_unit_settings(WorkspaceStudio)}: Update one Studio unit
 
 }}
+\section{When to change the title or the short name}{
+
+Suppose the row from \code{\link[=get_units]{get_units()}} shows \code{unit_id = 101},
+\code{unit_key = "MA_123"} and \code{unit_label = "Fractions"}. To correct the
+title, pass \code{unit_id = 101} and \code{unit_name = "Comparing fractions"}.
+The short name in \code{unit_key} will still be \code{"MA_123"}.
+
+Changing \code{unit_key} affects how the unit is matched to Testcenter data.
+Previously exported booklets and responses keep the old key. Before
+renaming a unit, check which key was used in the assessment. If Studio
+has added a suffix such as \code{(a)}, use \code{\link[=get_unit_key_report]{get_unit_key_report()}} to inspect
+the affected units before deciding which one should receive the old key.
+
+From Studio Lite 21, a new key that another unit already uses in the
+workspace causes a conflict (HTTP 409). Changing only the letter case
+of the other unit's key will still cause a conflict. Studio rejects all
+settings sent with the conflicting key. Keeping the current key is possible
+when editing other settings. The \code{eatPrepTBA_unit_key_conflict}
+error contains \code{ws_id}, \code{unit_id}, the requested \code{unit_key} and the
+original HTTP error in \code{parent}.
+}
+
+\section{What happens if a unit is being edited?}{
+
+On Studio versions with edit locks, the function locks the unit while
+saving and then tries to release the lock, even if saving fails. A lock
+that your R session already held stays in place. Avoid editing the same
+unit concurrently through the same R session.
+
+If another session holds the unit, Studio refuses the change (HTTP 423).
+Your own browser can hold such a lock, even when you use the same account
+in R. Finish editing in that session and release the unit before retrying.
+}
+
+\section{How to check what happened after an error}{
+
+The second example catches an \code{eatPrepTBA_unit_settings_error} and prints
+its one-row table, \code{e$results}. Read \code{result} and \code{release} separately.
+For example, \code{result = "saved"}
+and \code{release = "failed"} means Studio saved your change but the lock may
+still be in place. Check the lock and use \code{\link[=logout_studio]{logout_studio()}} once you have
+finished working with the session. Repeating the change will not resolve
+a lock problem.
+
+If \code{result} is \code{"uncertain"}, check the values in Studio before trying
+again. After an uncertain save, \code{matches} tells you whether a fresh read
+showed the requested values. \code{NA} means no comparison was available.
+The \code{step}, \code{status} and \code{message} columns help identify the cause.
+}
+
+\examples{
+\dontrun{
+# Use a test workspace and a unit that you are allowed to edit.
+# Replace 123 and 101 with your workspace ID and unit ID.
+login <- login_studio(verbose = TRUE)
+ws <- access_workspace(login, ws_id = 123)
+before <- get_units(ws, metadata = FALSE)
+before[, c("unit_id", "unit_key", "unit_label")]
+
+# Example 1. Change the title and notes. Keep the existing short name.
+# The three colons give access to this internal package function.
+eatPrepTBA:::change_unit_settings(
+  ws, unit_id = 101,
+  unit_name = "Comparing fractions",
+  description = "Checked the diagrams for the pilot study."
+)
+
+# Read the unit again to compare its short name and title.
+after <- get_units(ws, metadata = FALSE)
+after[after$unit_id == 101, c("unit_id", "unit_key", "unit_label")]
+
+# Example 2. Remove only the group assignment. The unit stays in Studio.
+# If a request fails, show the result before reporting the error.
+tryCatch(
+  eatPrepTBA:::change_unit_settings(ws, unit_id = 101, group_name = ""),
+  eatPrepTBA_unit_settings_error = function(e) {
+    print(e$results, width = Inf)
+    stop(e)
+  }
+)
+
+# End the session when you are done (Studio 21 or later).
+logout_studio(login)
+}
+
+}
 \keyword{internal}

@@ -1,31 +1,132 @@
-#' Change unit settings
+#' Change the short name, title or settings of one Studio unit
 #'
 #' @description
-#' Updates the requested Studio settings of a single unit. For several units
-#' use [change_units_settings()]. Validation and lock handling are shared.
+#' Use this internal function to change one unit in IQB Studio. You can give
+#' the unit a new short name, change the title or description, select the
+#' player, editor or schemer version, move the unit to another group, or
+#' change its workflow state. You can change several of these properties
+#' in one call.
+#'
+#' **The function saves your changes directly in Studio.** For example,
+#' specifying only `unit_name = "Fractions"` changes the title displayed in
+#' Studio. The short name, description, module versions, group and state
+#' remain as they were. To see the new title in R, call [get_units()] again.
+#'
+#' If you only need to change module versions, groups or states, you can use
+#' the public function [change_units_settings()] for one unit or several.
+#' Its `unit_ids` argument accepts a single ID as well.
+#'
+#' @inheritParams change_units_settings
+#' @param unit_id The positive whole number that identifies the unit in
+#'   Studio. Find it in the `unit_id` column of [get_units()]. Use this ID
+#'   even if you want to change the unit's short name.
+#' @param unit_key The new short name (German *Kurzname*), for example
+#'   `"MA_123"`. Use 3 to 20 characters consisting of letters `A` to `Z`
+#'   or `a` to `z`, digits or underscores. Spaces and parentheses are not
+#'   accepted. Leave this argument out to keep the current short name.
+#' @param unit_name The new title, for example `"Comparing fractions"`.
+#'   You will find the title in the `unit_label` column of
+#'   [get_units()]. A title can contain spaces.
+#' @param description The new description or notes for the unit. This text
+#'   replaces the previous description. Leave it out to keep existing notes.
 #'
 #' @details
-#' From Studio Lite 21, changing a unit key to one already used in the workspace
-#' (ignoring case) rejects the entire settings request with HTTP 409. In this case,
-#' this function raises an error of class `eatPrepTBA_unit_key_conflict`; none of
-#' the settings submitted in that request were changed. The error includes
-#' `unit_id`, `unit_key`, and `ws_id` fields and the original HTTP error as its
-#' `parent`. Studio validates the key, so an unchanged key remains editable even
-#' if duplicate keys already exist in the workspace.
+#' Supply at least one setting. Leaving an argument at `NULL` keeps its
+#' current value. For example, `group_name = NULL` leaves the group alone,
+#' whereas `group_name = ""` removes the unit from its group.
 #'
-#' @param workspace [WorkspaceStudio-class]. Workspace information necessary to retrieve unit information and resources from the API.
-#' @param unit_id Integer. Unit ID to be changed.
-#' @param unit_key Character. New unit key. Please note that this has to be between 3 and 20 characters, whereas only capital and small letters of a-z, digits of 0-9, and underscores _ are allowed.
-#' @param unit_name Character. New unit name.
-#' @param description Character. New unit description / notes.
-#' @param player Character. New minor player version, format `"A.B"` (A = major version, B = minor version). E.g., 2.10 (major release 2, minor version 10). Patch version will be omitted (`"A.B.C"` becomes `"A.B"`, e.g., `"2.10.4"` becomes `"2.10"`).
-#' @param editor Character. New minor editor version. Patch version will be omitted.
-#' @param schemer Character. New minor schemer version. Patch version will be omitted.
-#' @param group_name Character. New group name.
-#' @param state Numeric or character. New state id (when numeric) or label (when character).
+#' Use quotes for version numbers. In R, `2.10` is the same number as `2.1`,
+#' whereas `"2.10"` preserves the intended version. For the player, editor
+#' and schemer, only the first two parts of the version are sent to Studio.
+#' For example, `player = "2.10.4"` requests `"2.10"`. Choose a version
+#' available in your Studio installation.
 #'
-#' @return The HTTP response to the successful change. See [change_units_settings()]
-#'   for failure reporting.
+#' The function checks your input before saving. For example, an invalid
+#' short name, a version supplied as a number, an unknown group or a state
+#' label that matches several states stops the entire request. If you also
+#' supplied a new title, the title stays unchanged.
+#'
+#' @section When to change the title or the short name:
+#' Suppose the row from [get_units()] shows `unit_id = 101`,
+#' `unit_key = "MA_123"` and `unit_label = "Fractions"`. To correct the
+#' title, pass `unit_id = 101` and `unit_name = "Comparing fractions"`.
+#' The short name in `unit_key` will still be `"MA_123"`.
+#'
+#' Changing `unit_key` affects how the unit is matched to Testcenter data.
+#' Previously exported booklets and responses keep the old key. Before
+#' renaming a unit, check which key was used in the assessment. If Studio
+#' has added a suffix such as `(a)`, use [get_unit_key_report()] to inspect
+#' the affected units before deciding which one should receive the old key.
+#'
+#' From Studio Lite 21, a new key that another unit already uses in the
+#' workspace causes a conflict (HTTP 409). Changing only the letter case
+#' of the other unit's key will still cause a conflict. Studio rejects all
+#' settings sent with the conflicting key. Keeping the current key is possible
+#' when editing other settings. The `eatPrepTBA_unit_key_conflict`
+#' error contains `ws_id`, `unit_id`, the requested `unit_key` and the
+#' original HTTP error in `parent`.
+#'
+#' @section What happens if a unit is being edited?:
+#' On Studio versions with edit locks, the function locks the unit while
+#' saving and then tries to release the lock, even if saving fails. A lock
+#' that your R session already held stays in place. Avoid editing the same
+#' unit concurrently through the same R session.
+#'
+#' If another session holds the unit, Studio refuses the change (HTTP 423).
+#' Your own browser can hold such a lock, even when you use the same account
+#' in R. Finish editing in that session and release the unit before retrying.
+#'
+#' @section How to check what happened after an error:
+#' The second example catches an `eatPrepTBA_unit_settings_error` and prints
+#' its one-row table, `e$results`. Read `result` and `release` separately.
+#' For example, `result = "saved"`
+#' and `release = "failed"` means Studio saved your change but the lock may
+#' still be in place. Check the lock and use [logout_studio()] once you have
+#' finished working with the session. Repeating the change will not resolve
+#' a lock problem.
+#'
+#' If `result` is `"uncertain"`, check the values in Studio before trying
+#' again. After an uncertain save, `matches` tells you whether a fresh read
+#' showed the requested values. `NA` means no comparison was available.
+#' The `step`, `status` and `message` columns help identify the cause.
+#'
+#' @return On success, the HTTP response from Studio for the change.
+#'   To inspect the updated properties, retrieve the unit with [get_units()].
+#'
+#' @examples
+#' \dontrun{
+#' # Use a test workspace and a unit that you are allowed to edit.
+#' # Replace 123 and 101 with your workspace ID and unit ID.
+#' login <- login_studio(verbose = TRUE)
+#' ws <- access_workspace(login, ws_id = 123)
+#' before <- get_units(ws, metadata = FALSE)
+#' before[, c("unit_id", "unit_key", "unit_label")]
+#'
+#' # Example 1. Change the title and notes. Keep the existing short name.
+#' # The three colons give access to this internal package function.
+#' eatPrepTBA:::change_unit_settings(
+#'   ws, unit_id = 101,
+#'   unit_name = "Comparing fractions",
+#'   description = "Checked the diagrams for the pilot study."
+#' )
+#'
+#' # Read the unit again to compare its short name and title.
+#' after <- get_units(ws, metadata = FALSE)
+#' after[after$unit_id == 101, c("unit_id", "unit_key", "unit_label")]
+#'
+#' # Example 2. Remove only the group assignment. The unit stays in Studio.
+#' # If a request fails, show the result before reporting the error.
+#' tryCatch(
+#'   eatPrepTBA:::change_unit_settings(ws, unit_id = 101, group_name = ""),
+#'   eatPrepTBA_unit_settings_error = function(e) {
+#'     print(e$results, width = Inf)
+#'     stop(e)
+#'   }
+#' )
+#'
+#' # End the session when you are done (Studio 21 or later).
+#' logout_studio(login)
+#' }
 #'
 #' @aliases
 #' change_unit_settings,WorkspaceStudio-method
