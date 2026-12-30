@@ -52,8 +52,13 @@ change_unit_settings(
 
 \item{state}{Numeric or character. New state id (when numeric) or label (when character).}
 }
+\value{
+The HTTP response to the successful change. See \code{\link[=change_units_settings]{change_units_settings()}}
+for failure reporting.
+}
 \description{
-This function updates the Studio metadata, i.e., versions for player, editor, or schemer, and the groups and the states of a single unit. To change multiple units, use \code{\link[=change_units_settings]{change_units_settings()}}. Please note that invalid inputs will result in a default version (e.g., the newest one in case of \code{editor}, \code{player}, or \code{schemer}) or be ignored (in case of group_name or \code{state}).
+Updates the requested Studio settings of a single unit. For several units
+use \code{\link[=change_units_settings]{change_units_settings()}}. Validation and lock handling are shared.
 }
 \details{
 From Studio Lite 21, changing a unit key to one already used in the workspace
@@ -66,7 +71,7 @@ if duplicate keys already exist in the workspace.
 }
 \section{Functions}{
 \itemize{
-\item \code{change_unit_settings(WorkspaceStudio)}: Get unit information and coding scheme in a defined workspace
+\item \code{change_unit_settings(WorkspaceStudio)}: Update one Studio unit
 
 }}
 \keyword{internal}

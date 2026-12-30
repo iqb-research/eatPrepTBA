@@ -77,7 +77,7 @@ test_that("successful settings changes use a single server-validated PATCH", {
   expect_equal(requests[[1]]$body$data$name, "Updated name")
 })
 
-test_that("conflicts without a submitted valid key retain generic error handling", {
+test_that("a conflict without a key is distinct and an invalid key prevents all writes", {
   requests <- list()
   testthat::local_mocked_bindings(
     req_perform = function(req, ...) {
@@ -87,21 +87,20 @@ test_that("conflicts without a submitted valid key retain generic error handling
     .package = "httr2"
   )
 
-  for (unit_key in list(NULL, "A")) {
-    messages <- testthat::capture_messages(
-      expect_no_error(eatPrepTBA:::change_unit_settings(
-        studio_property_workspace(),
-        unit_id = 10,
-        unit_key = unit_key,
-        unit_name = "Updated name"
-      ))
-    )
-    expect_match(paste(messages, collapse = " "), "Settings could not be changed")
-    expect_match(paste(messages, collapse = " "), "409")
-    expect_false(any(grepl("already in use", messages, fixed = TRUE)))
-  }
-  expect_length(requests, 2L)
-  expect_true(all(vapply(requests, function(req) is.null(req$body$data$key), logical(1))))
+  err <- tryCatch(eatPrepTBA:::change_unit_settings(
+    studio_property_workspace(), unit_id = 10, unit_name = "Updated name"
+  ), error = identity)
+  expect_s3_class(err, "eatPrepTBA_unit_settings_error")
+  expect_false(inherits(err, "eatPrepTBA_unit_key_conflict"))
+  expect_match(conditionMessage(err), "Settings could not be changed")
+  expect_match(conditionMessage(err), "409")
+  expect_false(grepl("already in use", conditionMessage(err), fixed = TRUE))
+  expect_equal(err$results$status, 409L)
+  expect_error(eatPrepTBA:::change_unit_settings(
+    studio_property_workspace(), unit_id = 10, unit_key = "A", unit_name = "Updated name"
+  ), "unit_key")
+  expect_length(requests, 1L)
+  expect_null(requests[[1]]$body$data$key)
 })
 
 test_that("other HTTP failures retain generic error handling even with a key", {
@@ -112,15 +111,18 @@ test_that("other HTTP failures retain generic error handling even with a key", {
     .package = "httr2"
   )
 
-  messages <- testthat::capture_messages(
-    expect_no_error(eatPrepTBA:::change_unit_settings(
+  err <- tryCatch(
+    eatPrepTBA:::change_unit_settings(
       studio_property_workspace(),
       unit_id = 10,
       unit_key = "Existing_Key",
       unit_name = "Updated name"
-    ))
+    ), error = identity
   )
-  expect_match(paste(messages, collapse = " "), "Settings could not be changed")
-  expect_match(paste(messages, collapse = " "), "403")
-  expect_false(any(grepl("already in use", messages, fixed = TRUE)))
+  expect_s3_class(err, "eatPrepTBA_unit_settings_error")
+  expect_false(inherits(err, "eatPrepTBA_unit_key_conflict"))
+  expect_match(conditionMessage(err), "Settings could not be changed")
+  expect_match(conditionMessage(err), "403")
+  expect_false(grepl("already in use", conditionMessage(err), fixed = TRUE))
+  expect_equal(err$results$status, 403L)
 })

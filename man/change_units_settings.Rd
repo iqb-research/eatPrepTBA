@@ -26,26 +26,43 @@ change_units_settings(
 )
 }
 \arguments{
-\item{workspace}{\link[=WorkspaceStudio-class]{WorkspaceStudio}. Workspace information necessary to retrieve unit information and resources from the API.}
+\item{workspace}{\linkS4class{WorkspaceStudio}. Workspace information necessary to retrieve unit information and resources from the API.}
 
-\item{unit_ids}{IDs of the units to be changed.}
+\item{unit_ids}{Distinct positive integer IDs in the workspace.}
 
-\item{player}{New player version.}
+\item{player, editor, schemer}{Character module versions, e.g. \code{"3.2"}.
+An optional patch component is discarded.}
 
-\item{editor}{New editor version.}
+\item{group_name}{Existing group name or an empty string to remove the group.}
 
-\item{schemer}{New schemer version.}
-
-\item{group_name}{New group name.}
-
-\item{state}{New state.}
+\item{state}{Numeric state ID or an unambiguous state label.}
+}
+\value{
+On complete success, \code{unit_ids} invisibly.
 }
 \description{
-This function updates the Studio metadata, i.e., versions for player, editor, or schemer, and the groups and the states of multiple units. To change a single unit, use \code{\link[=change_unit_settings]{change_unit_settings()}}.
+Update module versions, groups or states in one Studio workspace. All
+requested options are validated before the first change.
+}
+\details{
+On Studio instances with edit locks, each unit is locked for the duration
+of the change. Locks already held by the session are preserved. Avoid
+concurrent writes to the same units from the same Studio session.
+A lock held by another session prevents that unit from being changed.
+Other units can still be updated. Session, version or unresolved lock
+errors stop the batch. Completed changes remain in place.
+
+On request failure the error class \code{eatPrepTBA_unit_settings_error}
+provides a \code{results} table with workspace and unit IDs, \code{step}, HTTP
+\code{status}, \code{result}, \code{message}, and separate \code{release} and \code{release_status}
+fields. Results are \code{saved}, \code{failed}, \code{locked}, \code{uncertain} or \code{pending}.
+For an uncertain write, \code{matches} reports whether a fresh read matched
+the requested values, or \code{NA} when verification was unavailable.
+Check these units before retrying. If a lock could not be released,
+close that session with \code{\link[=logout_studio]{logout_studio()}} once it is safe to do so.
 }
 \section{Functions}{
 \itemize{
-\item \code{change_units_settings(WorkspaceStudio)}: Get unit information and coding scheme in a defined workspace
+\item \code{change_units_settings(WorkspaceStudio)}: Update selected Studio units
 
 }}
-\keyword{internal}

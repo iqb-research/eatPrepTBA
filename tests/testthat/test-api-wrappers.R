@@ -794,24 +794,25 @@ test_that("download and upload wrappers delegate to safe API calls", {
   expect_equal(download_settings$unitIdList, 10L)
 })
 
-test_that("change and comment wrappers build settings and use run_safe", {
+test_that("change and comment wrappers send only valid settings and comments", {
   changed <- list()
   testthat::local_mocked_bindings(
-    run_safe = function(req, error_message = NULL, default = NULL) {
-      changed[[length(changed) + 1L]] <<- req()
-      "ok"
-    },
     list_groups = function(workspace) "Group A",
     get_states = function(workspace) tibble::tibble(id = 1, label = "Open"),
     .package = "eatPrepTBA"
   )
   testthat::local_mocked_bindings(
-    req_body_json = function(req, data, ...) c(req, list(body = data)),
-    req_perform = function(req, ...) req,
+    req_perform = function(req, ...) {
+      changed[[length(changed) + 1L]] <<- req
+      httr2::response(status_code = 200L, url = req$url)
+    },
     .package = "httr2"
   )
 
-  workspace <- fake_studio_workspace()
+  workspace <- fake_studio_workspace(fake_studio_login(
+    base_req = eatPrepTBA:::generate_base_req("studio", "https://studio.example/", "test-token", "21.0.0"),
+    app_version = "21.0.0"
+  ))
 
   expect_no_error(eatPrepTBA:::change_unit_settings(
     workspace,
@@ -821,19 +822,24 @@ test_that("change and comment wrappers build settings and use run_safe", {
     group_name = "Group A",
     state = "Open"
   ))
-  expect_no_error(eatPrepTBA:::settings(
+  expect_error(eatPrepTBA:::settings(
     workspace,
     unit_id = 10,
     unit_key = "A",
     unit_name = NULL,
     description = NULL,
-    player = 2.10,
-    editor = 3.2,
-    schemer = 2.5,
+    player = NULL,
+    editor = NULL,
+    schemer = NULL,
     group_name = NULL,
     state = NULL
-  ))
+  ), "unit_key")
   expect_no_error(change_units_settings(workspace, unit_ids = c(10, 11), editor = "3.2"))
   expect_no_error(eatPrepTBA:::add_comment(workspace@login, ws_id = 1, unit_id = 10, comment = "<p>Hello</p>"))
-  expect_true(length(changed) >= 4)
+  expect_identical(vapply(changed, function(req) req$method, character(1)),
+                   c("PATCH", "PATCH", "PATCH", "POST"))
+  expect_equal(changed[[1]]$body$data$groupName, "Group A")
+  expect_equal(changed[[1]]$body$data$state, 1)
+  expect_equal(as.character(changed[[1]]$body$data$player), "iqb-player-aspect@2.10")
+  expect_match(changed[[4]]$url, "/units/10/comments$")
 })
